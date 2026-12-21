@@ -1,6 +1,6 @@
 # husksec · CSI::nano
 
-**A tiny, scope-enforced cybersecurity layer on top of the [husk](../husk) agent kernel.**
+**A tiny, scope-enforced cybersecurity layer on top of the [husk](https://github.com/fernandoirun/husk) agent kernel.**
 
 `husksec` adds security capability to `husk` *as plugins* — without changing a
 line of the kernel. The kernel stays frozen and minimal (≈600 SLOC, one runtime
@@ -89,7 +89,7 @@ have the right to, and disclose responsibly.
 ## Quickstart
 
 ```bash
-pip install -e ../husk        # the kernel
+pip install "husk @ git+https://github.com/fernandoirun/husk"   # the kernel
 pip install -e ".[dev]"       # this layer
 pytest -q                     # the pure modules test with no kernel or network
 
