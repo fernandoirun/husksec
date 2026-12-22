@@ -43,8 +43,15 @@ def test_port_scan_cmd_rejects_bad_ports():
 
 
 def test_curl_cmd_quotes_url():
-    cmd = curl_probe_cmd("http://target.htb/a b")
-    assert "curl" in cmd and "'http://target.htb/a b'" in cmd
+    cmd = curl_probe_cmd("http://target.htb/a?b=$(id)&c=;ls")
+    assert "curl" in cmd and "'http://target.htb/a?b=$(id)&c=;ls'" in cmd
+
+
+def test_curl_cmd_validates_the_url_itself():
+    import pytest
+    for bad in ("http://target.htb/a b", "http://u@target.htb/", "ftp://target.htb/", "http://{a,b}.target.htb/"):
+        with pytest.raises(ValueError):
+            curl_probe_cmd(bad)
 
 
 # --- typed tools enforce scope BEFORE executing ---------------------------- #
