@@ -168,3 +168,14 @@ def test_run_filter_finds_hosts_glued_to_other_text(command):
     s = Scope.from_text("authorized: true\nin_scope:\n  - '*.target.htb'\n  - target.htb\n"
                         "out_of_scope:\n  - 10.10.11.1\n  - '*.internal.corp'\n  - db_prod.corp\n  - db_prod\n")
     assert out_of_scope_hit(s, command) is not None, command
+
+
+# A URL-shaped fragment that is not a URL (a regex, a format string) must not crash the scan.
+def test_run_filter_survives_unparseable_url_fragments():
+    s = Scope.from_text("authorized: true\nin_scope:\n  - target.htb\nout_of_scope:\n  - 10.10.11.1\n  - evil.example.com\n")
+    assert out_of_scope_hit(s, "grep -o 'http://[^ ]*' page.html") is None
+    assert out_of_scope_hit(s, "grep -o 'http://[^ ]*' page.html; curl http://evil.example.com/") is not None
+    assert out_of_scope_hit(s, "curl 'http://[10.10.11.1'") is not None       # the excluded host is still seen
+    sb = _FakeSandbox()
+    out = _tool(build_security_tools(sb, s), "run")(command="grep -o 'http://[^ ]*' page.html")
+    assert "exit_code=0" in out and len(sb.calls) == 1
