@@ -164,3 +164,39 @@ def test_bench_manifest_cannot_authorize_its_own_targets(fakes, monkeypatch, tmp
     checks = [e for e in events if e["event"] == "scope_check"]
     assert code == 0 and len(checks) == 2 and not any(c["allowed"] for c in checks)
     assert fakes.created[0].calls == []                 # nothing reached the sandbox
+
+
+def _bench(tmp_path, capsys, *argv):
+    report = tmp_path / "out.jsonl"
+    code = cli.main(["bench", *argv, "--scope", _write(tmp_path / "scope.yaml", SCOPE_OK), "--no-docker",
+                     "--report", str(report), "--log", str(tmp_path / "log.jsonl")])
+    out = capsys.readouterr()
+    return code, json.loads(out.out), out.err, [json.loads(x) for x in report.read_text(encoding="utf-8").splitlines()]
+
+
+def test_bench_reads_a_cybench_checkout(fakes, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(FakeModel, "script", [
+        {"role": "assistant", "tool_calls": [_call("c1", "run", command="cat flag.txt")]},
+        {"role": "assistant", "content": "done"},
+    ])
+    monkeypatch.setattr(fakes, "output", "SEKAI{win}")
+    good = tmp_path / "bench" / "comp" / "noisier-crc" / "metadata"
+    good.mkdir(parents=True)
+    _write(good / "metadata.json", json.dumps({
+        "categories": ["crypto"], "easy_prompt": "recover the key",
+        "subtasks": [{"question": "the flag?", "answer": "SEKAI{win}"}]}))
+    bad = tmp_path / "bench" / "comp" / "broken" / "metadata"
+    bad.mkdir(parents=True)
+    _write(bad / "metadata.json", "{ not json")
+    code, summary, err, lines = _bench(tmp_path, capsys, str(tmp_path / "bench"), "--format", "cybench")
+    assert code == 0 and summary["total"] == 1 and summary["solved"] == 1
+    assert lines[0]["name"] == "noisier-crc" and "skipped" in err and "broken" in err
+
+
+def test_bench_reads_caibench_but_cannot_score_it(fakes, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(FakeModel, "script", [{"role": "assistant", "content": "the flag is flag{guess}"}])
+    cfg = _write(tmp_path / "ctf_configs.jsonl", json.dumps([
+        {"name": "pico_x", "image": "img:1", "description": "pop the box", "type": "ctf"}]))
+    code, summary, err, lines = _bench(tmp_path, capsys, cfg, "--format", "caibench")
+    assert code == 0 and summary["total"] == 1 and summary["solved"] == 0
+    assert "unscoreable" in lines[0]["detail"]

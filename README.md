@@ -23,12 +23,15 @@ kernel: husk ≈600 SLOC · layer: husksec ≈1.2k SLOC · extra runtime deps: 0
   status (`pending` / `confirmed` / `refuted`), replayable. The model can
   record, add evidence and mark `refuted`; only the verifier in `research` sets
   `confirmed`, so findings from `husksec run` stay unconfirmed.
-- **Benchmark adapters** — load tasks from public CTF benchmarks and run the agent
-  in isolation, reporting coverage, cost (estimated €) and time. **Cybench** maps
-  cleanly: its metadata carries a static ground-truth flag, scored from the
-  transcript. **CAIBench** is *loaded* but honestly **unscoreable** by our method
-  until in-container flag resolution lands (its flags come from commands in the
-  container, not a static field). We *adapt*, never reimplement.
+- **Benchmark adapters** — `husksec bench` runs a task manifest and reports
+  coverage, cost (estimated €) and time. `--format cybench` / `--format
+  caibench` read the task list from those benchmarks' own metadata. They read
+  metadata only: they do not start a task's services or copy its files into
+  the sandbox, so that environment still has to be set up by hand. **Cybench**
+  metadata carries a static ground-truth flag, scored from the transcript.
+  **CAIBench** tasks load but are reported **unscoreable** (their flags come
+  from commands run inside the challenge container, not a static field). What a
+  bench run may touch is decided by `scope.yaml`, never by the manifest.
 - **Autoresearch** — a hypothesis → experiment → verification loop where a
   finding is confirmed only by reproducible **ground truth** (a flag, a crash, a
   patch that closes the PoC), never by the model's say-so.

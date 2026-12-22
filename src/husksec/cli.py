@@ -136,7 +136,14 @@ def _cmd_bench(args):
     provider = OpenAICompatProvider(model=args.model)
     backend = _resolve_backend(args)
     hitl = _interactive_hitl if args.approve else None
-    tasks = load_manifest(args.manifest)
+    if args.format == "manifest":
+        tasks = load_manifest(args.manifest)
+    else:  # read a benchmark's own metadata; entries that do not parse are listed, never dropped
+        from .bench import caibench, cybench
+        read = cybench.discover if args.format == "cybench" else caibench.load
+        tasks, skipped = read(args.manifest, logger=log)
+        for s in skipped:
+            sys.stderr.write(f"husksec: skipped {s}\n")
     runner = make_husk_runner(scope, provider=provider, backend=backend,
                               eur_per_1k_prompt=args.eur_in, eur_per_1k_completion=args.eur_out,
                               hitl=hitl, logger=log)
@@ -184,7 +191,9 @@ def main(argv=None) -> int:
     pre.set_defaults(func=_cmd_research)
 
     pb = sub.add_parser("bench", help="run a task manifest and report coverage/cost/time")
-    pb.add_argument("manifest")
+    pb.add_argument("manifest", help="task manifest (JSON), a Cybench checkout dir, or CAIBench's ctf_configs.jsonl")
+    pb.add_argument("--format", choices=("manifest", "cybench", "caibench"), default="manifest",
+                    help="what MANIFEST is; the benchmark formats only read task metadata")
     pb.add_argument("--report", default="bench_report.jsonl")
     pb.add_argument("--eur-in", type=float, default=0.0, help="EUR per 1k prompt tokens (for cost estimate)")
     pb.add_argument("--eur-out", type=float, default=0.0, help="EUR per 1k completion tokens")
