@@ -4,12 +4,13 @@ This is the "artificial security researcher" built ON TOP of the kernel. It does
 not reinvent the agent loop; it orchestrates it:
 
     seed -> generate hypotheses -> for each: run an experiment (a husk agent in
-    the sandbox) -> verify with GROUND TRUTH (flag? crash? patch closes it?) ->
-    record the outcome in the findings memory.
+    the sandbox) -> verify with GROUND TRUTH (a flag? a crash?) -> record the
+    outcome in the findings memory.
 
 The one rule that gives this project its spine: **a hypothesis is only ever
 confirmed by a reproducible ground-truth check, never by the model's narration.**
-A refuted hypothesis is a result too -- it is recorded, not hidden.
+A refuted hypothesis is a result too -- it is recorded, not hidden. One whose
+experiment ran no command at all was never tested and stays pending.
 
 The three stages are plain callables so they are trivially testable with mocks
 (no model, no network). husk-backed defaults are provided by the make_* helpers,
@@ -28,7 +29,8 @@ class Experiment:
     """The observable outcome of testing one hypothesis. ``text`` is what the
     verifier reads, so it must hold command output only, never model prose."""
     text: str
-    exit_code: int | None = None
+    exit_code: int | None = None   # a fault-signal exit code seen in the sandbox, if any
+    ran: bool = True               # False: no command reached the sandbox
 
 
 def autoresearch(seed: str, *, store, hypothesizer, experiment, verify, max_hypotheses: int = 5, logger=None) -> dict:
@@ -42,6 +44,10 @@ def autoresearch(seed: str, *, store, hypothesizer, experiment, verify, max_hypo
     for h in hypotheses:
         fid = store.record(h)
         exp = experiment(h)
+        if not exp.ran:   # untested is not refuted: leave it pending and say why
+            store.add_evidence(fid, "no command ran in the sandbox; the hypothesis was not tested")
+            log("hypothesis_result", id=fid, verified=False, kind="untested", detail="no command ran")
+            continue
         store.add_evidence(fid, f"experiment output (first 500): {exp.text[:500]}")
         gt = verify(h, exp)
         status = "confirmed" if gt.verified else "refuted"
@@ -119,6 +125,7 @@ def make_husk_experiment(provider, scope, *, backend="auto", network=None, max_s
                                         hitl=hitl or (lambda p: True)),
                           context=Context(), logger=logger)
             agent.run(f"Hypothesis to test: {hypothesis}")
-        return Experiment(text="\n".join(out for _, out in runs))
+        crash = next((code for code, _ in runs if verify_crash("", code).verified), None)
+        return Experiment(text="\n".join(out for _, out in runs), exit_code=crash, ran=bool(runs))
 
     return experiment
