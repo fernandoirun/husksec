@@ -164,8 +164,8 @@ reproducible. Salieron 13; los reales se corrigieron **con test de regresión**
 filtro ya aplica la regla del apex igual que `Scope.check` y reconoce, además de
 URLs, nombres sin punto, IPv4 como entero/hex sin esquema e IPv6 fuera de una
 URL. Solo lee el **texto** del comando: no ve un host montado en ejecución
-(variables de shell, sustitución de comandos, `printf`/base64, un nombre leído
-de un fichero), ni un nombre que resuelve a una IP excluida, ni una redirección.
+(variables de shell, sustitución de comandos, expansión de llaves o de globs
+de curl, `printf`/base64, un nombre leído de un fichero), ni un nombre que resuelve a una IP excluida, ni una redirección.
 A cambio rechaza de más: un comando que solo menciona un nombre excluido (por
 ejemplo como nombre de fichero) también se bloquea. Sigue siendo un filtro
 barato; la frontera es el sandbox.

@@ -68,7 +68,14 @@ def nmap_service_scan_cmd(host: str, port: str) -> str:
 
 
 def curl_probe_cmd(url: str) -> str:
-    return f"command -v curl >/dev/null 2>&1 && curl -sS -i --max-time 20 {shlex.quote(url)} || echo 'curl not found in sandbox image'"
+    # curl expands {a,b} and [1-9] itself, turning one scope-checked URL into
+    # requests to hosts nobody checked. Refuse such URLs (brackets are fine only
+    # around the IPv6 literal that is the host) and switch globbing off as well.
+    host = normalize_target(url)
+    rest = url.lower().replace(f"[{host}]", "", 1) if ":" in host else url
+    if any(c in rest for c in "{}[]"):
+        raise ValueError(f"url {url!r} contains curl glob characters ({{}} or []); give one literal URL")
+    return f"command -v curl >/dev/null 2>&1 && curl -sS -i --globoff --max-time 20 {shlex.quote(url)} || echo 'curl not found in sandbox image'"
 
 
 # --- scoped execution wrapper ---------------------------------------------- #

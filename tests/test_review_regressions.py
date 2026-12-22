@@ -132,3 +132,19 @@ def test_run_filter_sees_non_url_host_spellings(command):
                         "out_of_scope:\n  - 169.254.169.254\n  - gateway\n  - 2001:db8::1\n")
     assert out_of_scope_hit(s, command) is not None, command
     assert out_of_scope_hit(s, "cat notes.txt | grep -c open") is None
+
+
+# curl expands {a,b} and [1-3] by itself, so one URL the scope check approved could reach other hosts.
+def test_http_probe_refuses_curl_globs_and_disables_globbing():
+    sb = _FakeSandbox()
+    s = Scope.from_text("authorized: true\nin_scope:\n  - '*.target.htb'\n  - 10.10.11.0/24\n  - 2001:db8::/32\n"
+                        "out_of_scope:\n  - admin.target.htb\n  - 10.10.11.1\n")
+    probe = _tool(build_security_tools(sb, s), "http_probe")
+    for url in ("http://{admin,x}.target.htb/", "http://10.10.11.[1-9]/", "http://www.target.htb/[1-3].html",
+                "http://[2001:db8::1]/{a,b}"):
+        out = probe(url=url)
+        assert out.startswith("error") or out.startswith("BLOCKED"), (url, out)
+    assert sb.calls == []                                        # nothing ever ran
+    assert "exit_code=0" in probe(url="http://www.target.htb/login")
+    assert "exit_code=0" in probe(url="http://[2001:DB8::1]:8080/x")    # a real IPv6 literal is fine
+    assert all("--globoff" in c for c in sb.calls) and len(sb.calls) == 2
