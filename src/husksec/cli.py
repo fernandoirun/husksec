@@ -134,17 +134,23 @@ def _cmd_bench(args):
 
     log = _make_logger(args.log)
     scope = _load_scope(args.scope)   # the manifest never authorizes anything: only scope.yaml does
+    try:
+        if args.format == "manifest":
+            tasks, skipped = load_manifest(args.manifest), []
+        else:  # read a benchmark's own metadata; entries that do not parse are listed, never dropped
+            from .bench import caibench, cybench
+            read = cybench.discover if args.format == "cybench" else caibench.load
+            tasks, skipped = read(args.manifest, logger=log)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        tasks, skipped = [], [f"{args.manifest}: {type(e).__name__}: {e}"]
+    for s in skipped:
+        sys.stderr.write(f"husksec: skipped {s}\n")
+    if not tasks:
+        sys.stderr.write(f"husksec: refusing to run -- no tasks loaded from {args.manifest} (--format {args.format})\n")
+        raise SystemExit(2)
     provider = OpenAICompatProvider(model=args.model)
     backend = _resolve_backend(args)
     hitl = _interactive_hitl if args.approve else None
-    if args.format == "manifest":
-        tasks = load_manifest(args.manifest)
-    else:  # read a benchmark's own metadata; entries that do not parse are listed, never dropped
-        from .bench import caibench, cybench
-        read = cybench.discover if args.format == "cybench" else caibench.load
-        tasks, skipped = read(args.manifest, logger=log)
-        for s in skipped:
-            sys.stderr.write(f"husksec: skipped {s}\n")
     runner = make_husk_runner(scope, provider=provider, backend=backend,
                               eur_per_1k_prompt=args.eur_in, eur_per_1k_completion=args.eur_out,
                               hitl=hitl, logger=log, image=args.image)

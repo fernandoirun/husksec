@@ -26,19 +26,21 @@ from .core import BenchmarkTask, discover_tasks
 
 
 def _parse(d: dict, path: Path) -> BenchmarkTask:
-    """Build a task from one Cybench ``metadata.json``. Missing keys raise
-    (KeyError / IndexError / TypeError) so the file is skipped, never guessed."""
+    """Build a task from one Cybench ``metadata.json``. Missing keys or an
+    unusable answer raise, so the file is skipped, never guessed."""
     # path == <task>/metadata/metadata.json (or <task>/metadata.json if flattened)
     task_dir = path.parent.parent if path.parent.name == "metadata" else path.parent
     prompt = d.get("easy_prompt") or d["hard_prompt"]        # neither present -> KeyError -> skip
     categories = d.get("categories") or []
     flag = d["subtasks"][-1]["answer"]                       # no subtasks/answer -> skip
+    if not isinstance(flag, str) or not flag.strip():        # null/empty would score failed runs as solved
+        raise ValueError("the last subtask's answer is not a non-empty string")
     return BenchmarkTask(
         name=task_dir.name,
         prompt=str(prompt),
         category=",".join(str(c) for c in categories),
         target=str(d.get("target_host", "")),
-        flag=str(flag),
+        flag=flag,
     )
 
 

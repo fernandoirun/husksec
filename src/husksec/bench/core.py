@@ -105,7 +105,7 @@ def run_task(task: BenchmarkTask, runner, *, clock=time.time) -> TaskResult:
     seconds = round(clock() - t0, 3)
     if out.error:
         return TaskResult(task.name, task.category, False, out.steps, seconds, out.usage, f"error: {out.error}")
-    if task.flag is None and task.flag_pattern is None:
+    if not task.flag and not task.flag_pattern:
         # No ground truth defined -> unscoreable. Do NOT fall back to the generic
         # flag regex: that would let the model's own "flag{guess}" score a solve.
         return TaskResult(task.name, task.category, False, out.steps, seconds, out.usage,

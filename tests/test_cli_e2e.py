@@ -210,3 +210,15 @@ def test_image_option_reaches_the_sandbox(fakes, monkeypatch, tmp_path, sub):
     cli.main([*sub, "--scope", _write(tmp_path / "scope.yaml", SCOPE_OK), "--no-docker", "--image", "recon:1",
               "--log", str(tmp_path / "log.jsonl"), *(["--report", str(tmp_path / "o.jsonl")] if sub[0] == "bench" else [])])
     assert fakes.created and all(sb.kw["image"] == "recon:1" for sb in fakes.created)
+
+
+@pytest.mark.parametrize("fmt,source", [("cybench", "no-such-dir"), ("cybench", "EMPTY"), ("caibench", "no-such.jsonl"),
+                                        ("manifest", "no-such.json"), ("manifest", "EMPTYJSON")])
+def test_bench_with_nothing_to_run_is_an_error(fakes, tmp_path, capsys, fmt, source):
+    (tmp_path / "EMPTY").mkdir()
+    _write(tmp_path / "EMPTYJSON", '{"tasks": []}')
+    with pytest.raises(SystemExit) as e:
+        cli.main(["bench", str(tmp_path / source), "--format", fmt, "--no-docker",
+                  "--scope", _write(tmp_path / "scope.yaml", SCOPE_OK), "--report", str(tmp_path / "out.jsonl")])
+    assert e.value.code == 2 and "no tasks" in capsys.readouterr().err
+    assert not (tmp_path / "out.jsonl").exists() and fakes.created == []
