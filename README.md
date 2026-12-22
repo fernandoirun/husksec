@@ -113,7 +113,7 @@ export HUSK_BASE_URL=... HUSK_API_KEY=... HUSK_MODEL=...   # any OpenAI-compatib
 
 husksec run "enumerate services on the box and report" --scope scope.yaml --approve
 husksec research "analyse variants of CVE-XXXX in this service" --scope scope.yaml
-husksec bench suite.json --report out.jsonl
+husksec bench suite.json --scope scope.yaml --report out.jsonl
 ```
 
 See it work with **no key, no network, no Docker**:

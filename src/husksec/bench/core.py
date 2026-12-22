@@ -52,8 +52,10 @@ class TaskResult:
 
 def load_manifest(path) -> list[BenchmarkTask]:
     """Load the generic husksec task manifest: {"tasks": [ {name, prompt, ...} ]}.
-    This is the fully-supported adapter input; benchmark-specific loaders below
-    convert their metadata into this shape."""
+    This is the fully-supported adapter input; benchmark-specific loaders
+    convert their metadata into this shape. A task's ``target`` / ``in_scope``
+    are descriptive only: what a run may touch is decided by the Scope given to
+    the runner (scope.yaml on the CLI), never by the manifest."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     tasks = []
     for t in data.get("tasks", []):
