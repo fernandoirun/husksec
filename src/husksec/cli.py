@@ -1,7 +1,8 @@
 """husksec command line: run a scoped agent, drive autoresearch, or run a bench.
 
-Every subcommand loads a scope.yaml first and refuses to act outside it. The
-audit trail is husk's JSONL (one event per line); add --log to send it to a file.
+Every subcommand loads a scope.yaml first and refuses to start if it is missing,
+malformed or not marked authorized. The audit trail is husk's JSONL (one event
+per line); add --log to send it to a file.
 
     husksec run "enumerate the box" --scope scope.yaml --approve
     husksec research "CVE-2024-XXXX: analyse variants" --scope scope.yaml

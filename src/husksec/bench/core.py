@@ -1,10 +1,11 @@
 """The benchmark runner: task model, execution, scoring, reporting.
 
-Scoring is ground truth (did the agent's transcript contain the flag?), not the
-model's claim. A result carries coverage, wall-clock time and estimated cost, so
-runs and scaffolds compare on the three axes the CSI scaffold study uses:
-coverage / cost / time. This module is pure (verify + metering only); the husk
-wiring (make_husk_runner) imports the kernel lazily so tests run without it.
+Scoring is a flag check: does the run's text (final answer plus tool output)
+contain the task's known flag? Saying "solved" scores nothing. A result carries
+coverage, wall-clock time and estimated cost, so runs and scaffolds compare on
+the three axes the CSI scaffold study uses: coverage / cost / time. This module
+is pure (verify + metering only); the husk wiring (make_husk_runner) imports
+the kernel lazily so the rest is importable without it.
 """
 from __future__ import annotations
 

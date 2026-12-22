@@ -1,12 +1,12 @@
 """Token and cost metering, by wrapping any husk-style provider.
 
-husk's provider returns only the assistant message -- it drops the API usage
-block to stay tiny. For the efficiency axis (coverage per euro) we need a cost
-figure, so husksec wraps the provider and ESTIMATES tokens from the messages it
-sends and receives (~4 chars/token, the same heuristic husk uses to decide when
-to compact). Costs are therefore clearly-labelled *estimates* -- good enough to
-compare runs and scaffolds, not a billing oracle. Zero new dependency, core
-untouched. Swap in real usage numbers here later if a provider exposes them.
+For the efficiency axis (coverage per euro) we need a cost figure for any
+provider, including ones that report no usage. So husksec wraps the provider
+and ESTIMATES tokens from the messages it sends and receives (~4 chars/token,
+the same heuristic husk uses to decide when to compact). Costs are therefore
+clearly-labelled *estimates* -- good enough to compare runs and scaffolds, not a
+billing oracle. husk 0.2 does record the usage a provider reports (in
+RunResult.usage); the bench report does not use it yet. Zero new dependency.
 """
 from __future__ import annotations
 
