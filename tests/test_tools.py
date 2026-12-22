@@ -116,3 +116,27 @@ def test_extract_candidate_targets():
 def test_out_of_scope_hit():
     assert out_of_scope_hit(SCOPE, "ping evil.example.com") is not None
     assert out_of_scope_hit(SCOPE, "ping target.htb") is None
+
+
+# --- findings tools: the model records, only a verifier confirms ----------- #
+
+def test_model_cannot_confirm_a_finding():
+    from husksec.findings import FindingsStore
+    from husksec.tools import build_findings_tools
+    store = FindingsStore()
+    tools = build_findings_tools(store)
+    fid = store.record("SQLi in /login")
+    out = _tool(tools, "set_finding_status")(id=fid, status="confirmed", note="trust me")
+    assert out.startswith("error") and store.get(fid).status == "pending"
+    assert "confirmed" not in _tool(tools, "set_finding_status").parameters["properties"]["status"]["enum"]
+    assert _tool(tools, "set_finding_status")(id=fid, status="refuted") == f"{fid} -> refuted"
+
+
+def test_model_cannot_undo_a_verified_finding():
+    from husksec.findings import FindingsStore
+    from husksec.tools import build_findings_tools
+    store = FindingsStore()
+    fid = store.record("heap overflow")
+    store.set_status(fid, "confirmed", note="[crash] exit code 139")   # the verifier's call
+    out = _tool(build_findings_tools(store), "set_finding_status")(id=fid, status="refuted")
+    assert out.startswith("error") and store.get(fid).status == "confirmed"
