@@ -87,8 +87,9 @@ def curl_probe_cmd(url: str) -> str:
     # curl expands {a,b} and [1-9] itself, turning one scope-checked URL into
     # requests to hosts nobody checked. http_url() admits no such character in
     # the host or port; --globoff makes the ones in a path or query literal.
+    # -q (must come first) ignores a .curlrc, which could send the request elsewhere.
     url = http_url(url)
-    return f"command -v curl >/dev/null 2>&1 && curl -sS -i --globoff --max-time 20 {shlex.quote(url)} || echo 'curl not found in sandbox image'"
+    return f"command -v curl >/dev/null 2>&1 && curl -q -sS -i --globoff --max-time 20 {shlex.quote(url)} || echo 'curl not found in sandbox image'"
 
 
 # --- scoped execution wrapper ---------------------------------------------- #
