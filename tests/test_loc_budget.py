@@ -41,3 +41,9 @@ def test_no_dependency_beyond_the_kernel():
     names = {d.split(">")[0].split("=")[0].split("[")[0].strip() for d in deps}
     extra = names - ALLOWED_DEPS
     assert not extra, f"husksec must add no runtime dependency beyond husk; found extra: {extra}"
+
+
+def test_kernel_dependency_states_the_supported_floor():
+    # husksec is tested against husk 0.2.0 and 0.3.0; older kernels lack what bench and metering rely on.
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert data["project"]["dependencies"] == ["husk>=0.2"]
