@@ -5,13 +5,13 @@
 `husksec` adds security capability to `husk` *as plugins* — without changing a
 line of the kernel. The kernel stays minimal (751 SLOC at v0.2.0 against a
 budget of 800, one runtime dependency); the layer rides on top and adds
-**zero** further runtime dependencies, in ≈1.3k SLOC (budget 1,400, enforced by
+**zero** further runtime dependencies, in 1,382 SLOC (budget 1,400, enforced by
 a test). The thesis is **efficiency**: coverage per line of code and per euro,
 not raw size. The adapters to measure that on public CTF benchmarks are here;
 **no benchmark results are published yet**.
 
 ```
-kernel: husk 751 SLOC (v0.2.0) · layer: husksec ≈1.3k SLOC · extra runtime deps: 0
+kernel: husk 751 SLOC (v0.2.0) · layer: husksec 1,382 SLOC · extra runtime deps: 0
 ```
 
 ## What it is
@@ -61,8 +61,8 @@ have the right to, and disclose responsibly.
    over the allow list. The enforcement is layered, and the
    two layers give different guarantees — state them honestly:
    - **Typed network tools** (`port_scan`, `service_scan`, `http_probe`) check
-     the target's host against `in_scope`/`out_of_scope` *before* building or
-     running a command, and build the command from the single authorized host.
+     the target's host against `in_scope`/`out_of_scope` *before* running
+     anything, and build the command from that same single host or URL.
      The checked string is the one the tool receives: `http_probe` takes only a
      plain `http(s)://host[:port]/…` URL (no `user@`, no other scheme; `http://`
      is added if missing) and never follows redirects, and a host with
@@ -77,8 +77,9 @@ have the right to, and disclose responsibly.
      time (shell variables, command substitution, brace or curl-glob expansion,
      `printf`/base64, a name read from a file), a name glued to an option
      letter (`-hdb.corp`), a name that resolves to an excluded address, or a
-     redirect to one. It also refuses a command that merely mentions an excluded name,
-     e.g. as a file name. Prefer the typed tools for network actions.
+     redirect to one. It also refuses a command that merely mentions an
+     excluded name, e.g. as a file name. Prefer the typed tools for network
+     actions.
 2. **The sandbox is the isolation boundary.** The CLI **requires Docker by
    default and refuses to run without sandbox isolation**; passing `--no-docker`
    is an explicit opt-in to run unsandboxed on the host (husk prints a loud
@@ -118,8 +119,9 @@ have the right to, and disclose responsibly.
   there would.
 - **CAIBench scoring is not shipped.** Its challenges carry no static flag (the
   flag is produced inside the container), so the adapter loads them but marks them
-  **unscoreable** rather than guess. Cybench, which ships a static ground-truth
-  flag, is fully scoreable. In-container flag resolution for CAIBench is the next step.
+  **unscoreable** rather than guess. A Cybench task is scoreable when its
+  metadata holds a non-empty answer; otherwise it is skipped and listed.
+  In-container flag resolution for CAIBench is the next step.
 - No autonomy level is claimed or measured. A run stops at its step and
   wall-clock caps, can be interrupted, and with `--approve` asks before every
   tool call. Nothing here is "fully autonomous".
