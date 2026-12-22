@@ -17,10 +17,11 @@ import socket
 
 from .scope import Scope, matches, normalize_target
 
-# Token shapes we treat as possible network targets inside a shell command.
+# Token shapes we treat as possible network targets inside a shell command: a
+# URL (so userinfo and port are parsed properly), and any other host-shaped word
+# -- a name with or without dots, an IPv4/IPv6 literal, a bare integer.
 _URL_RE = re.compile(r"https?://[^\s'\"<>|]+", re.I)
-_IPV4_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
-_DOMAIN_RE = re.compile(r"\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b", re.I)
+_WORD_RE = re.compile(r"[A-Za-z0-9:][A-Za-z0-9.:-]*")
 
 
 def _decode_ipv4(host: str) -> str | None:
@@ -41,7 +42,7 @@ def extract_candidate_targets(command: str) -> list[str]:
     decode obfuscated IPv4 encodings so an out_of_scope IP cannot be dodged by
     writing it as an integer/octal/hex (a classic SSRF-to-metadata trick)."""
     raw: list[str] = []
-    for rx in (_URL_RE, _IPV4_RE, _DOMAIN_RE):
+    for rx in (_URL_RE, _WORD_RE):
         raw += rx.findall(command or "")
     seen: set[str] = set()
     out: list[str] = []
