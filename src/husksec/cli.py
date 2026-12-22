@@ -40,7 +40,9 @@ def _load_scope(path):
         sys.stderr.write(f"husksec: refusing to run -- {e}\n")
         raise SystemExit(2)
     if not scope.authorized:
-        sys.stderr.write("husksec: scope is not marked 'authorized: true'; nothing is in scope.\n")
+        sys.stderr.write(f"husksec: refusing to run -- {path} is not marked 'authorized: true'. "
+                         "Set it only once you hold authorization for every in_scope target.\n")
+        raise SystemExit(2)
     return scope
 
 
