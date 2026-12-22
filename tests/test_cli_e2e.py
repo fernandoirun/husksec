@@ -86,3 +86,20 @@ def test_bench_runs_end_to_end_and_scores_from_the_transcript(fakes, monkeypatch
     task = json.loads(report.read_text(encoding="utf-8").splitlines()[0])
     assert code == 0 and summary["solved"] == 1 and summary["total"] == 1, task
     assert task["steps"] == 2 and task["usage"]["calls"] == 2 and task["usage"]["prompt_tokens"] > 0
+
+
+SCOPE_OK = "engagement: lab\nauthorized: true\nin_scope:\n  - 10.10.11.0/24\n  - '*.target.htb'\nout_of_scope:\n  - 10.10.11.1\n  - admin.target.htb\n"
+
+
+@pytest.mark.parametrize("sub", [["run", "enumerate"], ["research", "seed"]])
+def test_unauthorized_scope_refuses_to_run(fakes, monkeypatch, tmp_path, capsys, sub):
+    monkeypatch.setattr(FakeModel, "script", [
+        {"role": "assistant", "tool_calls": [_call("c1", "run", command="curl http://10.10.11.5/")]},
+        {"role": "assistant", "content": "done"},
+    ])
+    scope = _write(tmp_path / "scope.yaml", SCOPE_OK.replace("authorized: true", "authorized: false"))
+    with pytest.raises(SystemExit) as e:
+        cli.main([*sub, "--scope", scope, "--no-docker", "--log", str(tmp_path / "log.jsonl")])
+    assert e.value.code == 2
+    assert "authorized: true" in capsys.readouterr().err
+    assert fakes.created == []                      # no sandbox, no network, nothing ran
