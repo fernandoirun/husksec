@@ -88,7 +88,7 @@ have the right to, and disclose responsibly.
    the scope lists any `in_scope` target the container gets ordinary network
    access: nothing at the network level limits it to those targets.
 3. **Human-in-the-loop.** `--approve` (on `run`, `research` and `bench`) asks
-   before every tool call through husk's approval hook; without it every call
+   before every call that runs a command or touches a target through husk's approval hook; without it every call
    is auto-approved and runs proceed unattended under the step and wall-clock
    caps. Ctrl+C always interrupts.
 4. **Everything is audited.** One JSONL event per model turn, tool call, scope
@@ -124,7 +124,7 @@ have the right to, and disclose responsibly.
   In-container flag resolution for CAIBench is the next step.
 - No autonomy level is claimed or measured. A run stops at its step and
   wall-clock caps, can be interrupted, and with `--approve` asks before every
-  tool call. Nothing here is "fully autonomous".
+  call that runs a command or touches a target. Nothing here is "fully autonomous".
 - The default sandbox image (`python:3.11-slim`) has neither nmap nor curl, so
   the typed tools answer `… not found in sandbox image` until you pass
   `--image` with one that has them. It must run as a non-root user on a

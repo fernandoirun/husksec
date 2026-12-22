@@ -87,3 +87,11 @@ def test_nmap_tools_scan_exactly_the_checked_host():
     sb, tools = _tools()
     tools["port_scan"](target="https://WWW.target.htb:8443/x", ports="22")
     assert sb.calls[0].split("nmap -Pn -T4 -p 22 ")[1].startswith("www.target.htb ")
+
+
+def test_http_probe_ignores_a_curlrc_in_the_sandbox():
+    # A .curlrc with `connect-to` would send the request to a host nobody checked.
+    # curl only honours -q when it is the first argument.
+    sb, tools = _tools()
+    tools["http_probe"](url="http://www.target.htb/")
+    assert "&& curl -q " in sb.calls[0]

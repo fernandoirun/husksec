@@ -74,7 +74,7 @@ frameworks like CAI *target* **Level 4** and LLM-assisted tools like PentestGPT
 sit at **Level 2**. CSI::nano does **not** claim a level on that scale: nothing
 in this repo measures one. What the code does show is narrower: a run is bounded
 by step and wall-clock caps, a human can interrupt it (Ctrl+C) or require
-approval of every tool call with `--approve`, and `research` confirms a finding
+approval of every call that runs a command or touches a target with `--approve`, and `research` confirms a finding
 only from what the sandbox printed, never from the model's statement. It is not
 "fully autonomous" (L5) and is not presented as such.
 
