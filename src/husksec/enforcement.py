@@ -59,7 +59,10 @@ def extract_candidate_targets(command: str) -> list[str]:
             out.append(h)
 
     for c in raw:
-        h = normalize_target(c)
+        try:
+            h = normalize_target(c)
+        except ValueError:      # URL-shaped but unparseable (a regex, say); the other scans still see its parts
+            continue
         _add(h)
         decoded = _decode_ipv4(h)
         if decoded and decoded != h:
