@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      # husk is not on PyPI: this installs whatever its main branch holds
+      # (0.2.0, or 0.3.0 once that release is merged). husksec supports both.
       - name: Install the kernel, then this layer with dev extras
         run: |
           pip install "husk @ git+https://github.com/fernandoirun/husk"

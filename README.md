@@ -132,7 +132,7 @@ have the right to, and disclose responsibly.
 ## Quickstart
 
 ```bash
-pip install "husk @ git+https://github.com/fernandoirun/husk"   # the kernel
+pip install "husk @ git+https://github.com/fernandoirun/husk"   # the kernel (0.2.0 or 0.3.0)
 pip install -e ".[dev]"       # this layer
 pytest -q                     # needs the kernel installed; no network, Docker or API key
 
