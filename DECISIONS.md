@@ -135,7 +135,7 @@ postura del núcleo: "la deny-list no es la frontera, el sandbox sí".
 ## S11. Presupuesto de la capa como invariante (`tests/test_loc_budget.py`)
 
 **Decisión:** la capa completa ≤ **1400 SLOC** y **0 dependencias** más allá de
-`husk`. Hoy: 1341 SLOC, 0 deps extra.
+`husk`. Hoy: 1382 SLOC, 0 deps extra.
 **Por qué:** el "nano" tiene que ser verificable, no una intención. Igual criterio
 que el núcleo (cuenta docstrings, no infra-cuenta).
 
@@ -187,16 +187,28 @@ un modelo y un sandbox simulados):
 - **Bench:** fallaba en todas las tareas con husk 0.2 (`MeteredProvider.usage`
   no era un contador); ahora carga `scope.yaml` como los demás subcomandos (el
   manifiesto ya no se autoriza a sí mismo) y `--format cybench|caibench` conecta
-  los lectores, que solo leen metadatos.
+  los lectores, que solo leen metadatos. Una tarea de Cybench sin respuesta de
+  texto no vacía se salta (antes `null` se convertía en la flag `"None"`), y si
+  no se carga ninguna tarea el CLI sale con error. Una flag exacta se busca en
+  la respuesta y en la salida de herramientas; un `flag_pattern`, solo en lo que
+  imprimió el sandbox.
 - **Autorización:** con `authorized: false` el CLI **no arranca** (antes solo
   avisaba). Un patrón `host:puerto` vale por su host, como ya pasaba con una URL.
 - **Verificación:** el verificador de `research` solo lee lo que imprimieron los
-  comandos del sandbox; ni la respuesta del modelo ni el texto de los resultados
-  de herramienta (que repite lo que el modelo escribió). El modelo ya no puede
-  poner `confirmed` ni cambiar un hallazgo confirmado.
-- **Scope:** el filtro de `run` aplica el apex y reconoce más formas de host
-  (límites en S12); `http_probe` desactiva el globbing de curl y rechaza URLs
-  con `{}` o `[]` fuera de un literal IPv6.
+  comandos del sandbox y sus códigos de salida; ni la respuesta del modelo ni
+  el texto de los resultados de herramienta (que repite lo que el modelo
+  escribió). Un código de señal de fallo (132–136, 139) cuenta como crash; si
+  no se ejecutó ningún comando la hipótesis queda `pending`, no `refuted`. El
+  modelo ya no puede poner `confirmed` ni cambiar un hallazgo confirmado.
+- **Scope:** el host que se comprueba es el que la herramienta va a contactar:
+  un objetivo sin esquema se interpreta como lo haría curl (`user@`, `?`, `#`),
+  `http_probe` solo admite una URL http(s) simple y ejecuta la misma cadena que
+  comprobó, con el globbing de curl desactivado, y un host con caracteres fuera
+  de `a-z 0-9 . _ : -` se deniega. El filtro de `run` aplica el apex y reconoce
+  más formas de host (límites en S12).
+- **Núcleo:** probado con husk 0.2.0 y 0.3.0 (`husk>=0.2`). La capa pasa
+  siempre su propio revisor a `Safety`, así que el nuevo valor por defecto de
+  0.3.0 (denegar sin revisor) no le cambia nada.
 - **CLI:** `--image` para elegir la imagen del sandbox; la de por defecto
   (`python:3.11-slim`) no trae nmap ni curl.
 
@@ -210,7 +222,7 @@ POSITIONING no se recomprueban en este repo.
 
 ## Estado
 
-B1–B6 construidos y verdes (110 tests). Capa: 1341 SLOC / 1400, 0 deps extra.
+B1–B6 construidos y verdes (171 tests). Capa: 1382 SLOC / 1400, 0 deps extra.
 Adaptadores de benchmark corregidos según las fuentes reales (S9/S9b): Cybench
 puntúa por flag estática; CAIBench se carga pero queda no puntuable hasta
 resolver la flag en contenedor. **No hay ninguna medición publicada.** Siguiente

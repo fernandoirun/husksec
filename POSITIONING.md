@@ -1,7 +1,7 @@
 # Positioning: CSI::nano
 
 > A scope-enforced cybersecurity agent whose kernel fits in **<800 SLOC with one
-> runtime dependency**, plus a ~1.3k-SLOC security layer that adds **zero**
+> runtime dependency**, plus a <1.4k-SLOC security layer that adds **zero**
 > further dependencies, built to be measured on public CTF benchmarks by
 > **efficiency** (coverage per line of code, coverage per euro) rather than size.
 
@@ -52,7 +52,7 @@ what the author read in CAI's repository; nothing here re-checks it.
 |---|---|---|
 | Runtime dependencies | **1** (httpx) | **27** (as declared in its `pyproject.toml` when read) |
 | Kernel SLOC | **751** at v0.2.0 (test-enforced ≤800) | — |
-| Security layer SLOC | **≈1,300** (test-enforced ≤1,400) | — |
+| Security layer SLOC | **1,382** (test-enforced ≤1,400) | — |
 
 Size is the only efficiency figure available so far; coverage per line or per
 euro needs benchmark runs that have not been done. Line-count comparisons to CAI
