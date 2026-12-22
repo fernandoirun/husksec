@@ -57,21 +57,26 @@ class MeteredProvider:
         self.inner = inner
         self.eur_per_1k_prompt = eur_per_1k_prompt
         self.eur_per_1k_completion = eur_per_1k_completion
-        self.usage = Usage()
+        self.estimate = Usage()
+
+    @property
+    def usage(self):
+        """The inner provider's own usage counter, if it has one. husk reads
+        ``provider.usage`` as a Counter; the estimate lives in ``estimate``."""
+        return getattr(self.inner, "usage", None)
 
     @property
     def context_window(self) -> int:
         return getattr(self.inner, "context_window", 128000)
 
     def chat(self, messages: list, tools: list | None = None) -> dict:
-        self.usage.prompt_tokens += estimate_message_tokens(messages, tools)
+        est = self.estimate
+        est.prompt_tokens += estimate_message_tokens(messages, tools)
         msg = self.inner.chat(messages, tools=tools)
-        self.usage.completion_tokens += estimate_message_tokens([msg])
-        self.usage.calls += 1
-        self.usage.eur = (
-            self.usage.prompt_tokens / 1000 * self.eur_per_1k_prompt
-            + self.usage.completion_tokens / 1000 * self.eur_per_1k_completion
-        )
+        est.completion_tokens += estimate_message_tokens([msg])
+        est.calls += 1
+        est.eur = (est.prompt_tokens / 1000 * self.eur_per_1k_prompt
+                   + est.completion_tokens / 1000 * self.eur_per_1k_completion)
         return msg
 
     def close(self) -> None:
