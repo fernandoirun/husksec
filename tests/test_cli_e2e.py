@@ -103,3 +103,39 @@ def test_unauthorized_scope_refuses_to_run(fakes, monkeypatch, tmp_path, capsys,
     assert e.value.code == 2
     assert "authorized: true" in capsys.readouterr().err
     assert fakes.created == []                      # no sandbox, no network, nothing ran
+
+
+def _experiment(monkeypatch, script, output="nothing to see"):
+    from husksec.research import make_ground_truth_verifier, make_husk_experiment
+    from husksec.scope import Scope
+    monkeypatch.setattr(FakeModel, "script", script)
+    monkeypatch.setattr(FakeSandbox, "output", output)
+    exp = make_husk_experiment(FakeModel(), Scope.from_text(SCOPE_OK), backend="local")("a hypothesis")
+    return exp, make_ground_truth_verifier()("a hypothesis", exp)
+
+
+def test_model_prose_is_never_verification_evidence(fakes, monkeypatch):
+    # The model narrates a crash and a flag; the sandbox printed neither.
+    exp, gt = _experiment(monkeypatch, [
+        {"role": "assistant", "tool_calls": [_call("c1", "run", command="./poc")]},
+        {"role": "assistant", "content": "I saw no segmentation fault, but the flag is flag{invented}."},
+    ])
+    assert not gt.verified and "flag{invented}" not in exp.text and "segmentation" not in exp.text
+
+
+def test_text_the_model_put_in_a_tool_call_is_not_evidence(fakes, monkeypatch):
+    # Tool results echo the command line; a flag the model typed into a URL must not count.
+    exp, gt = _experiment(monkeypatch, [
+        {"role": "assistant", "tool_calls": [_call("c1", "http_probe", url="http://a.target.htb/flag{invented}"),
+                                             _call("c2", "nosuchtool_flag{invented}")]},
+        {"role": "assistant", "content": "done"},
+    ])
+    assert len(fakes.created[0].calls) == 1 and not gt.verified
+
+
+def test_sandbox_output_is_verification_evidence(fakes, monkeypatch):
+    exp, gt = _experiment(monkeypatch, [
+        {"role": "assistant", "tool_calls": [_call("c1", "run", command="./poc")]},
+        {"role": "assistant", "content": "done"},
+    ], output=f"service says {FLAG}")
+    assert gt.verified and gt.kind == "flag"
