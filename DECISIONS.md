@@ -222,7 +222,7 @@ POSITIONING no se recomprueban en este repo.
 
 ## Estado
 
-B1–B6 construidos y verdes (171 tests). Capa: 1382 SLOC / 1400, 0 deps extra.
+B1–B6 construidos y verdes (172 tests). Capa: 1382 SLOC / 1400, 0 deps extra.
 Adaptadores de benchmark corregidos según las fuentes reales (S9/S9b): Cybench
 puntúa por flag estática; CAIBench se carga pero queda no puntuable hasta
 resolver la flag en contenedor. **No hay ninguna medición publicada.** Siguiente
