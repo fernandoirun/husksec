@@ -5,7 +5,8 @@ file. This module loads that file and answers exactly one question:
 
     "Is this target authorized?"
 
-Nothing in the security layer acts on a target without a yes from here.
+The typed network tools never act on a target without a yes from here; the
+generic shell is only checked against the exclusion list (enforcement.py).
 
 Two commitments, both chosen for safety over convenience:
 

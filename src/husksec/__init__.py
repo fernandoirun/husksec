@@ -2,7 +2,8 @@
 
 Legitimate use only: authorized targets, legal practice ranges (public CTFs,
 labs, your own systems), and responsible disclosure. The authorization boundary
-is :class:`husksec.scope.Scope`; nothing acts on a target it does not allow.
+is :class:`husksec.scope.Scope`: the network tools act only on targets it allows
+and the generic shell refuses the hosts it excludes.
 """
 from .scope import Scope, ScopeError, normalize_target, matches
 
