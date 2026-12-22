@@ -74,8 +74,9 @@ have the right to, and disclose responsibly.
      work — writing/parsing files, running exploits). It reads the command
      text and nothing else, so it does not see a host that is assembled at run
      time (shell variables, command substitution, brace or curl-glob expansion,
-     `printf`/base64, a name read from a file), a name that resolves to an
-     excluded address, or a redirect to one. It also refuses a command that merely mentions an excluded name,
+     `printf`/base64, a name read from a file), a name glued to an option
+     letter (`-hdb.corp`), a name that resolves to an excluded address, or a
+     redirect to one. It also refuses a command that merely mentions an excluded name,
      e.g. as a file name. Prefer the typed tools for network actions.
 2. **The sandbox is the isolation boundary.** The CLI **requires Docker by
    default and refuses to run without sandbox isolation**; passing `--no-docker`
