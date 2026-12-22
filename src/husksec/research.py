@@ -24,9 +24,22 @@ from .verify import GroundTruth, verify_crash, verify_flag
 
 @dataclass
 class Experiment:
-    """The observable outcome of testing one hypothesis."""
+    """The observable outcome of testing one hypothesis. ``text`` is what the
+    verifier reads, so it must hold command output only, never model prose."""
     text: str
     exit_code: int | None = None
+
+
+def _record_exec(sandbox, sink: list) -> None:
+    """Make ``sandbox.exec`` also append each command's raw output to ``sink``."""
+    inner = sandbox.exec
+
+    def exec(command, timeout=60.0):
+        code, out = inner(command, timeout=timeout)
+        sink.append(out)
+        return code, out
+
+    sandbox.exec = exec
 
 
 def autoresearch(seed: str, *, store, hypothesizer, experiment, verify, max_hypotheses: int = 5, logger=None) -> dict:
@@ -92,8 +105,9 @@ def make_llm_hypothesizer(provider, n: int = 5):
 
 def make_husk_experiment(provider, scope, *, backend="auto", network=None, max_steps=8, timeout=180.0, hitl=None, logger=None):
     """Return experiment(hypothesis) -> Experiment that tests a hypothesis with a
-    scoped husk agent in the sandbox, capturing the full transcript so ground
-    truth can be read from what actually happened."""
+    scoped husk agent in the sandbox. The Experiment holds only what the
+    sandbox's commands printed: not the model's answer, and not the tool-result
+    strings (those echo command lines and arguments the model wrote)."""
     from husk import Agent, Context, Safety
     from husk.sandbox.container import Sandbox
     from .tools import build_security_tools, scope_system_prompt
@@ -101,26 +115,20 @@ def make_husk_experiment(provider, scope, *, backend="auto", network=None, max_s
     use_net = bool(scope.in_scope) if network is None else network
 
     def experiment(hypothesis: str) -> Experiment:
-        transcript: list[str] = []
-
-        def capture(event, **fields):
-            if event == "tool_result":
-                transcript.append(str(fields.get("output", "")))
-            if logger:
-                logger(event, **fields)
-
+        outputs: list[str] = []
         system = (
             "You are testing ONE hypothesis against an authorized target. Design and run the "
             "smallest experiment that would produce a flag or a crash if the hypothesis holds. "
             "Report exactly what you observed." + scope_system_prompt(scope)
         )
         with Sandbox(backend=backend, network=use_net) as sandbox:
-            tools = build_security_tools(sandbox, scope, capture)
+            _record_exec(sandbox, outputs)
+            tools = build_security_tools(sandbox, scope, logger)
             agent = Agent(provider, tools, system=system,
                           safety=Safety(max_steps=max_steps, wall_clock_s=timeout,
                                         hitl=hitl or (lambda p: True)),
-                          context=Context(), logger=capture)
-            answer = agent.run(f"Hypothesis to test: {hypothesis}")
-        return Experiment(text=answer + "\n" + "\n".join(transcript))
+                          context=Context(), logger=logger)
+            agent.run(f"Hypothesis to test: {hypothesis}")
+        return Experiment(text="\n".join(outputs))
 
     return experiment

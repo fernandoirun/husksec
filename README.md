@@ -77,6 +77,12 @@ have the right to, and disclose responsibly.
   out-of-scope*; it cannot bless arbitrary shell. Prefer the typed tools for
   network actions. A hardened egress path (a scope-enforcing proxy in front of
   the sandbox network) is the documented next step, not yet shipped.
+- In `research`, verification reads only what commands printed inside the
+  sandbox, never the model's answer. It is still pattern matching: without
+  `--flag`, any flag-shaped string a command prints confirms the finding
+  (including one the model `echo`es itself), and a crash is detected by a
+  signature substring in that output. Pass `--flag` when the exact value is
+  known.
 - Benchmark cost is an **estimate** (tokens approximated from message size); good
   for comparing runs, not a billing oracle.
 - **CAIBench scoring is not shipped.** Its challenges carry no static flag (the
