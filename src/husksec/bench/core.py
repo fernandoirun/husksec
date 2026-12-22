@@ -195,6 +195,6 @@ def make_husk_runner(scope, *, provider, backend="auto", eur_per_1k_prompt=0.0,
             )
             answer = agent.run(task.prompt)
         text = answer + "\n" + "\n".join(transcript)
-        return RunOutput(text=text, steps=steps[0], usage=metered.usage.as_dict())
+        return RunOutput(text=text, steps=steps[0], usage=metered.estimate.as_dict())
 
     return runner
