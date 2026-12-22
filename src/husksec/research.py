@@ -103,7 +103,8 @@ def make_llm_hypothesizer(provider, n: int = 5):
     return hypothesizer
 
 
-def make_husk_experiment(provider, scope, *, backend="auto", network=None, max_steps=8, timeout=180.0, hitl=None, logger=None):
+def make_husk_experiment(provider, scope, *, backend="auto", network=None, max_steps=8, timeout=180.0,
+                         hitl=None, logger=None, image="python:3.11-slim"):
     """Return experiment(hypothesis) -> Experiment that tests a hypothesis with a
     scoped husk agent in the sandbox. The Experiment holds only what the
     sandbox's commands printed: not the model's answer, and not the tool-result
@@ -121,7 +122,7 @@ def make_husk_experiment(provider, scope, *, backend="auto", network=None, max_s
             "smallest experiment that would produce a flag or a crash if the hypothesis holds. "
             "Report exactly what you observed." + scope_system_prompt(scope)
         )
-        with Sandbox(backend=backend, network=use_net) as sandbox:
+        with Sandbox(backend=backend, network=use_net, image=image) as sandbox:
             _record_exec(sandbox, outputs)
             tools = build_security_tools(sandbox, scope, logger)
             agent = Agent(provider, tools, system=system,
