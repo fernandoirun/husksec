@@ -66,6 +66,6 @@ def out_of_scope_hit(scope: Scope, command: str):
     we refuse the clearly-forbidden, we do not bless the rest."""
     for host in extract_candidate_targets(command):
         for pat in scope.out_of_scope:
-            if matches(pat, host):
+            if matches(pat, host, match_apex=True):   # same rule as Scope.check: deny broadly
                 return host, pat
     return None
