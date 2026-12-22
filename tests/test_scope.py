@@ -171,3 +171,14 @@ def test_roundtrip_load_from_file(tmp_path):
     assert s.engagement == "lab"
     assert s.allows("10.10.11.50")
     assert not s.allows("10.10.11.1")
+
+
+def test_pattern_with_a_port_matches_its_host():
+    # Scope is per host: like a URL pattern, a host:port pattern authorizes (or excludes) the host.
+    assert matches("victim:9999", "victim")
+    assert matches("10.10.11.5:443", "10.10.11.5")
+    assert matches("[2001:db8::1]:8080", "2001:db8::1")
+    assert matches("*.target.htb:8443", "a.target.htb")
+    assert not matches("victim:9999", "other")
+    s = Scope.from_text("authorized: true\nin_scope:\n  - 10.10.11.0/24\nout_of_scope:\n  - 10.10.11.1:22\n")
+    assert s.allows("10.10.11.5:80") and not s.allows("10.10.11.1")
