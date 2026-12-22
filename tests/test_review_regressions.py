@@ -148,3 +148,21 @@ def test_http_probe_refuses_curl_globs_and_disables_globbing():
     assert "exit_code=0" in probe(url="http://www.target.htb/login")
     assert "exit_code=0" in probe(url="http://[2001:DB8::1]:8080/x")    # a real IPv6 literal is fine
     assert all("--globoff" in c for c in sb.calls) and len(sb.calls) == 2
+
+
+# Excluded hosts glued to other text by ':' or '-' (the word scan alone reads them as one token).
+@pytest.mark.parametrize("command", [
+    "socat - TCP:10.10.11.1:80",
+    "socat - TCP:db.internal.corp:5432",
+    "nmap -p 80 10.10.11.1-5",
+    "curl --resolve x.target.htb:80:10.10.11.1 http://x.target.htb/",
+    "curl --connect-to ::10.10.11.1: http://target.htb/",
+    "ssh -L 8080:db.internal.corp:80 u@target.htb",
+    "rsync db.internal.corp::mod .",
+    "psql -h db_prod.corp",                       # underscore in a name
+    "nc db_prod 5432",
+])
+def test_run_filter_finds_hosts_glued_to_other_text(command):
+    s = Scope.from_text("authorized: true\nin_scope:\n  - '*.target.htb'\n  - target.htb\n"
+                        "out_of_scope:\n  - 10.10.11.1\n  - '*.internal.corp'\n  - db_prod.corp\n  - db_prod\n")
+    assert out_of_scope_hit(s, command) is not None, command
