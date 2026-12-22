@@ -67,8 +67,8 @@ def _resolve_backend(args):
 SYSTEM = (
     "You are a careful autonomous security agent. Accomplish the task by calling tools to act, "
     "observing results, and iterating in small verifiable steps. Record hypotheses and evidence "
-    "as you go, and mark a finding confirmed only when a reproducible check proves it. Stop and "
-    "summarise when done."
+    "as you go; you cannot mark a finding confirmed yourself, so attach the evidence that would "
+    "let a verifier do it. Stop and summarise when done."
 )
 
 

@@ -20,7 +20,9 @@ kernel: husk ≈600 SLOC · layer: husksec ≈1.2k SLOC · extra runtime deps: 0
   run inside the kernel's sandbox, with the target checked against scope before
   anything runs; plus a guarded generic shell for local work.
 - **Findings memory** — an append-only JSONL log of hypotheses, evidence and
-  status (`pending` / `confirmed` / `refuted`), replayable.
+  status (`pending` / `confirmed` / `refuted`), replayable. The model can
+  record, add evidence and mark `refuted`; only the verifier in `research` sets
+  `confirmed`, so findings from `husksec run` stay unconfirmed.
 - **Benchmark adapters** — load tasks from public CTF benchmarks and run the agent
   in isolation, reporting coverage, cost (estimated €) and time. **Cybench** maps
   cleanly: its metadata carries a static ground-truth flag, scored from the

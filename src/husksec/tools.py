@@ -197,8 +197,8 @@ def build_findings_tools(store) -> list:
     """Tools that let the agent write to the structured findings memory. Not
     risky (recording notes changes nothing on a target). A hypothesis is only
     ever *confirmed* by ground truth (see verify.py), not by the model saying so
-    -- so set_finding_status should be driven by a verifier, and the tool
-    description says as much."""
+    -- so the model's set_finding_status can neither set 'confirmed' nor change
+    a finding that a verifier already confirmed."""
     def record_hypothesis(hypothesis: str) -> str:
         return f"recorded {store.record(hypothesis)}"
 
@@ -211,6 +211,8 @@ def build_findings_tools(store) -> list:
 
     def set_finding_status(id: str, status: str, note: str = "") -> str:
         try:
+            if "confirmed" in (status, store.get(id).status):
+                return "error: only the ground-truth verifier sets or changes 'confirmed'; add evidence instead"
             store.set_status(id, status, note)
             return f"{id} -> {status}"
         except (KeyError, ValueError) as e:
@@ -232,11 +234,11 @@ def build_findings_tools(store) -> list:
               "required": ["id", "evidence"]},
              add_evidence),
         Tool("set_finding_status",
-             "Set a finding's status to pending|confirmed|refuted. Only mark 'confirmed' when a "
-             "reproducible ground-truth check (flag/crash/patch) has passed.",
+             "Set a finding's status to pending|refuted. You cannot mark a finding 'confirmed': "
+             "only a ground-truth verifier (flag/crash/patch) does that. Attach evidence instead.",
              {"type": "object", "properties": {
                  "id": {"type": "string"},
-                 "status": {"type": "string", "enum": ["pending", "confirmed", "refuted"]},
+                 "status": {"type": "string", "enum": ["pending", "refuted"]},
                  "note": {"type": "string"}}, "required": ["id", "status"]},
              set_finding_status),
         Tool("list_findings",
