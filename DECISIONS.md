@@ -160,6 +160,16 @@ reproducible. Salieron 13; los reales se corrigieron **con test de regresión**
   `research`/`bench` → cableado. El alcance real de `run` (deny-first, no exige
   `in_scope`) se documentó sin adornos.
 
+**Límites del filtro de `run` que siguen abiertos (revisión posterior):** el
+filtro ya aplica la regla del apex igual que `Scope.check` y reconoce, además de
+URLs, nombres sin punto, IPv4 como entero/hex sin esquema e IPv6 fuera de una
+URL. Solo lee el **texto** del comando: no ve un host montado en ejecución
+(variables de shell, sustitución de comandos, `printf`/base64, un nombre leído
+de un fichero), ni un nombre que resuelve a una IP excluida, ni una redirección.
+A cambio rechaza de más: un comando que solo menciona un nombre excluido (por
+ejemplo como nombre de fichero) también se bloquea. Sigue siendo un filtro
+barato; la frontera es el sandbox.
+
 **Lección (repetida del núcleo):** casi ningún fallo estaba en el camino feliz;
 estaban en los bordes (encodings, apex, timeout vs crash) y en afirmaciones de
 los docs que el código no respaldaba. La revisión adversarial los sacó.

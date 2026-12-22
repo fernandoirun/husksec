@@ -115,3 +115,20 @@ def test_run_filter_denies_apex_of_excluded_wildcard():
     assert out_of_scope_hit(s, "curl http://internal.corp/") is not None
     assert out_of_scope_hit(s, "curl http://db.internal.corp/") is not None
     assert out_of_scope_hit(s, "curl http://www.corp/") is None
+
+
+# Host spellings the filter used to miss because they are neither a URL, a dotted IPv4 nor a dotted name.
+@pytest.mark.parametrize("command", [
+    "curl 2852039166/latest/meta-data/",          # decimal IPv4, no scheme
+    "curl 0xA9FEA9FE",                            # hex IPv4, no scheme
+    "ping -c1 gateway",                           # dotless name
+    "ssh root@gateway",
+    "ping6 2001:db8::1",                          # IPv6 outside a URL
+    "nc [2001:db8::1] 22",
+    "H=gateway; curl http://$H/",                 # literal still present in the command
+])
+def test_run_filter_sees_non_url_host_spellings(command):
+    s = Scope.from_text("authorized: true\nin_scope:\n  - 10.0.0.0/8\n"
+                        "out_of_scope:\n  - 169.254.169.254\n  - gateway\n  - 2001:db8::1\n")
+    assert out_of_scope_hit(s, command) is not None, command
+    assert out_of_scope_hit(s, "cat notes.txt | grep -c open") is None
