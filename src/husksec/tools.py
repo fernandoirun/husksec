@@ -85,12 +85,9 @@ def nmap_service_scan_cmd(host: str, port: str) -> str:
 
 def curl_probe_cmd(url: str) -> str:
     # curl expands {a,b} and [1-9] itself, turning one scope-checked URL into
-    # requests to hosts nobody checked. Refuse such URLs (brackets are fine only
-    # around the IPv6 literal that is the host) and switch globbing off as well.
-    host = normalize_target(url)
-    rest = url.lower().replace(f"[{host}]", "", 1) if ":" in host else url
-    if any(c in rest for c in "{}[]"):
-        raise ValueError(f"url {url!r} contains curl glob characters ({{}} or []); give one literal URL")
+    # requests to hosts nobody checked. http_url() admits no such character in
+    # the host or port; --globoff makes the ones in a path or query literal.
+    url = http_url(url)
     return f"command -v curl >/dev/null 2>&1 && curl -sS -i --globoff --max-time 20 {shlex.quote(url)} || echo 'curl not found in sandbox image'"
 
 
@@ -214,7 +211,7 @@ def build_security_tools(sandbox, scope: Scope, logger=None, *, timeout: float =
             "required": ["url"],
         },
         sandbox=sandbox, scope=scope, logger=logger,
-        plan=lambda url: (http_url(url), curl_probe_cmd(http_url(url))), timeout=timeout,
+        plan=lambda url: (http_url(url), curl_probe_cmd(url)), timeout=timeout,
     )
     return [make_guarded_run_tool(sandbox, scope, logger), port_scan, service_scan, http_probe]
 

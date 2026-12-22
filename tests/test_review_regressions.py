@@ -140,14 +140,16 @@ def test_http_probe_refuses_curl_globs_and_disables_globbing():
     s = Scope.from_text("authorized: true\nin_scope:\n  - '*.target.htb'\n  - 10.10.11.0/24\n  - 2001:db8::/32\n"
                         "out_of_scope:\n  - admin.target.htb\n  - 10.10.11.1\n")
     probe = _tool(build_security_tools(sb, s), "http_probe")
-    for url in ("http://{admin,x}.target.htb/", "http://10.10.11.[1-9]/", "http://www.target.htb/[1-3].html",
-                "http://[2001:db8::1]/{a,b}"):
-        out = probe(url=url)
+    for url in ("http://{admin,x}.target.htb/", "http://10.10.11.[1-9]/", "http://www.target.htb:[80-81]/"):
+        out = probe(url=url)                                     # a glob in the host or port: refused
         assert out.startswith("error") or out.startswith("BLOCKED"), (url, out)
     assert sb.calls == []                                        # nothing ever ran
-    assert "exit_code=0" in probe(url="http://www.target.htb/login")
-    assert "exit_code=0" in probe(url="http://[2001:DB8::1]:8080/x")    # a real IPv6 literal is fine
-    assert all("--globoff" in c for c in sb.calls) and len(sb.calls) == 2
+    # After the host, braces and brackets are ordinary payload characters (--globoff sends them as is).
+    ok = ("http://www.target.htb/login", "http://[2001:DB8::1]:8080/x", "http://www.target.htb/?id[]=1",
+          "http://www.target.htb/?q={{7*7}}", "http://www.target.htb/[1-3].html")
+    for url in ok:
+        assert "exit_code=0" in probe(url=url), url
+    assert all("--globoff" in c for c in sb.calls) and len(sb.calls) == len(ok)
 
 
 # Excluded hosts glued to other text by ':' or '-' (the word scan alone reads them as one token).
