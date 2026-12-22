@@ -109,9 +109,11 @@ have the right to, and disclose responsibly.
   signature substring in that output. Pass `--flag` when the exact value is
   known.
 - Benchmark cost is an **estimate** (tokens approximated from message size); good
-  for comparing runs, not a billing oracle. Benchmark scoring searches the
-  final answer and the tool output for the task's flag: with an exact `flag`
-  that is a real check; with only a `flag_pattern`, any matching string counts.
+  for comparing runs, not a billing oracle. Benchmark scoring: an exact `flag`
+  is searched in the final answer and the tool output (it cannot be guessed); a
+  `flag_pattern` is matched only against what commands printed in the sandbox,
+  so a flag the model merely claims does not count, though one it `echo`es
+  there would.
 - **CAIBench scoring is not shipped.** Its challenges carry no static flag (the
   flag is produced inside the container), so the adapter loads them but marks them
   **unscoreable** rather than guess. Cybench, which ships a static ground-truth

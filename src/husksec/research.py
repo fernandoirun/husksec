@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .util import record_exec
 from .verify import GroundTruth, verify_crash, verify_flag
 
 
@@ -28,18 +29,6 @@ class Experiment:
     verifier reads, so it must hold command output only, never model prose."""
     text: str
     exit_code: int | None = None
-
-
-def _record_exec(sandbox, sink: list) -> None:
-    """Make ``sandbox.exec`` also append each command's raw output to ``sink``."""
-    inner = sandbox.exec
-
-    def exec(command, timeout=60.0):
-        code, out = inner(command, timeout=timeout)
-        sink.append(out)
-        return code, out
-
-    sandbox.exec = exec
 
 
 def autoresearch(seed: str, *, store, hypothesizer, experiment, verify, max_hypotheses: int = 5, logger=None) -> dict:
@@ -116,20 +105,20 @@ def make_husk_experiment(provider, scope, *, backend="auto", network=None, max_s
     use_net = bool(scope.in_scope) if network is None else network
 
     def experiment(hypothesis: str) -> Experiment:
-        outputs: list[str] = []
+        runs: list[tuple] = []
         system = (
             "You are testing ONE hypothesis against an authorized target. Design and run the "
             "smallest experiment that would produce a flag or a crash if the hypothesis holds. "
             "Report exactly what you observed." + scope_system_prompt(scope)
         )
         with Sandbox(backend=backend, network=use_net, image=image) as sandbox:
-            _record_exec(sandbox, outputs)
+            record_exec(sandbox, runs)
             tools = build_security_tools(sandbox, scope, logger)
             agent = Agent(provider, tools, system=system,
                           safety=Safety(max_steps=max_steps, wall_clock_s=timeout,
                                         hitl=hitl or (lambda p: True)),
                           context=Context(), logger=logger)
             agent.run(f"Hypothesis to test: {hypothesis}")
-        return Experiment(text="\n".join(outputs))
+        return Experiment(text="\n".join(out for _, out in runs))
 
     return experiment

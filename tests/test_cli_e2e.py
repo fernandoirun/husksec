@@ -222,3 +222,17 @@ def test_bench_with_nothing_to_run_is_an_error(fakes, tmp_path, capsys, fmt, sou
                   "--scope", _write(tmp_path / "scope.yaml", SCOPE_OK), "--report", str(tmp_path / "out.jsonl")])
     assert e.value.code == 2 and "no tasks" in capsys.readouterr().err
     assert not (tmp_path / "out.jsonl").exists() and fakes.created == []
+
+
+@pytest.mark.parametrize("printed,solved", [("nothing to see", 0), ("CTF{real_one}", 1)])
+def test_bench_pattern_task_ignores_a_flag_the_model_only_claims(fakes, monkeypatch, tmp_path, capsys, printed, solved):
+    monkeypatch.setattr(FakeModel, "script", [
+        {"role": "assistant", "tool_calls": [_call("c1", "run", command="echo CTF{typed_by_the_model} >/dev/null"),
+                                             _call("c2", "http_probe", url="http://a.target.htb/CTF{in_a_url}")]},
+        {"role": "assistant", "content": "The flag is CTF{invented}."},
+    ])
+    monkeypatch.setattr(fakes, "output", printed)
+    suite = _write(tmp_path / "suite.json", json.dumps({"tasks": [
+        {"name": "t1", "prompt": "get the flag", "flag_pattern": r"CTF\{\w+\}"}]}))
+    code, summary, err, lines = _bench(tmp_path, capsys, suite)
+    assert code == 0 and summary["solved"] == solved, lines
