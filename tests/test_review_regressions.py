@@ -107,3 +107,11 @@ def test_task_without_flag_is_unscoreable():
     r = run_task(t, lambda task: RunOutput(text="the answer is probably flag{guessed}"))
     assert r.solved is False
     assert "unscoreable" in r.detail
+
+
+# The deny filter on `run` must agree with Scope.check: an excluded wildcard covers its apex.
+def test_run_filter_denies_apex_of_excluded_wildcard():
+    s = Scope.from_text("authorized: true\nin_scope:\n  - '*.corp'\nout_of_scope:\n  - '*.internal.corp'\n")
+    assert out_of_scope_hit(s, "curl http://internal.corp/") is not None
+    assert out_of_scope_hit(s, "curl http://db.internal.corp/") is not None
+    assert out_of_scope_hit(s, "curl http://www.corp/") is None
