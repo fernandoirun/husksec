@@ -62,7 +62,11 @@ have the right to, and disclose responsibly.
    - **Typed network tools** (`port_scan`, `service_scan`, `http_probe`) check
      the target's host against `in_scope`/`out_of_scope` *before* building or
      running a command, and build the command from the single authorized host.
-     This is the robust path: use it for anything that touches a target.
+     The checked string is the one the tool receives: `http_probe` takes only a
+     plain `http(s)://host[:port]/…` URL (no `user@`, no other scheme; `http://`
+     is added if missing) and never follows redirects, and a host with
+     characters outside `a-z 0-9 . _ : -` is denied. This is the robust path:
+     use it for anything that touches a target.
    - **The generic `run` shell** is *deny-first only*: it refuses a command
      whose text names an `out_of_scope` host — in a URL, as a name (dotted or
      not), as an IPv4/IPv6 literal, or as an integer/octal/hex IPv4 — but it

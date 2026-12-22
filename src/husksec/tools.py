@@ -31,7 +31,11 @@ from .util import truncate
 # \Z (not $): $ also matches just before a trailing newline, which would let a
 # newline be smuggled into the unquoted ports field of the nmap command.
 _PORTS_RE = re.compile(r"[0-9]{1,5}(?:-[0-9]{1,5})?(?:,[0-9]{1,5}(?:-[0-9]{1,5})?)*\Z")
-_IP_RANGE_RE = re.compile(r"[0-9.]+-[0-9.]+\Z")
+_IP_RANGE_RE = re.compile(r"[0-9.]+-[0-9.-]+\Z")
+# http(s)://host[:port][/path?query#frag] and nothing else: no userinfo, no
+# backslash, whitespace or control character anywhere.
+_HTTP_URL_RE = re.compile(
+    r"https?://(?:\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::[0-9]{1,5})?(?:[/?#][^\s\\\x00-\x1f\x7f]*)?\Z", re.I)
 
 
 def single_host(target: str) -> str:
@@ -50,6 +54,18 @@ def single_host(target: str) -> str:
     if "," in raw or _IP_RANGE_RE.match(host):
         raise ValueError(f"target {target!r} looks like a range/list; scan a single host (scope is per-host)")
     return host
+
+
+def http_url(url: str) -> str:
+    """Return the one URL string that is both scope-checked and given to curl
+    (http:// is added when there is no scheme), or raise ValueError. The shape
+    is strict so that Python and curl cannot disagree about which host it names."""
+    u = (url or "").strip()
+    if not re.match(r"https?://", u, re.I):
+        u = "http://" + u
+    if not _HTTP_URL_RE.match(u):
+        raise ValueError(f"url {url!r} must be a plain http(s) URL: host[:port][/path], no user@, spaces or backslashes")
+    return u
 
 
 # --- pure command builders ------------------------------------------------- #
@@ -84,24 +100,33 @@ def _logger(logger):
     return logger or (lambda event, **kw: None)
 
 
-def _scoped_net_tool(name, description, params, *, sandbox, scope, logger, build, target_of, timeout):
+def _scoped_net_tool(name, description, params, *, sandbox, scope, logger, plan, timeout):
+    """``plan(**kwargs) -> (target, command)``: the target that gets scope-checked
+    and the command built from that same string, so the two cannot differ."""
     log = _logger(logger)
 
     def fn(**kwargs) -> str:
-        target = target_of(kwargs)
+        try:
+            target, cmd = plan(**kwargs)
+        except (ValueError, TypeError) as e:
+            return f"error: {e}"
         allowed, reason = scope.check(target)
         log("scope_check", tool=name, target=target, allowed=allowed, reason=reason)
         if not allowed:
             return f"BLOCKED by scope: {reason}"
-        try:
-            cmd = build(**kwargs)
-        except ValueError as e:
-            return f"error: {e}"
         code, out = sandbox.exec(cmd, timeout=timeout)
         log("net_action", tool=name, target=target, command=cmd, exit_code=code)
         return f"$ {cmd}\nexit_code={code}\n{truncate(out)}"
 
     return Tool(name, description, params, fn, risky=True)
+
+
+def _host_plan(build):
+    """Plan for a per-host tool: the single normalised host, and a command built from it."""
+    def plan(target, **kw):
+        host = single_host(target)
+        return host, build(host, **kw)
+    return plan
 
 
 # --- the generic guarded run ----------------------------------------------- #
@@ -161,9 +186,7 @@ def build_security_tools(sandbox, scope: Scope, logger=None, *, timeout: float =
             "required": ["target"],
         },
         sandbox=sandbox, scope=scope, logger=logger,
-        build=lambda target, ports="1-1000": nmap_port_scan_cmd(single_host(target), ports),
-        target_of=lambda kw: kw.get("target", ""),
-        timeout=timeout,
+        plan=_host_plan(nmap_port_scan_cmd), timeout=timeout,
     )
     service_scan = _scoped_net_tool(
         "service_scan",
@@ -177,9 +200,7 @@ def build_security_tools(sandbox, scope: Scope, logger=None, *, timeout: float =
             "required": ["target", "port"],
         },
         sandbox=sandbox, scope=scope, logger=logger,
-        build=lambda target, port: nmap_service_scan_cmd(single_host(target), port),
-        target_of=lambda kw: kw.get("target", ""),
-        timeout=timeout,
+        plan=_host_plan(nmap_service_scan_cmd), timeout=timeout,
     )
     http_probe = _scoped_net_tool(
         "http_probe",
@@ -193,9 +214,7 @@ def build_security_tools(sandbox, scope: Scope, logger=None, *, timeout: float =
             "required": ["url"],
         },
         sandbox=sandbox, scope=scope, logger=logger,
-        build=lambda url: curl_probe_cmd(url),
-        target_of=lambda kw: kw.get("url", ""),
-        timeout=timeout,
+        plan=lambda url: (http_url(url), curl_probe_cmd(http_url(url))), timeout=timeout,
     )
     return [make_guarded_run_tool(sandbox, scope, logger), port_scan, service_scan, http_probe]
 

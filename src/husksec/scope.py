@@ -75,6 +75,8 @@ _LIST_KEYS = {"in_scope", "out_of_scope"}
 _KNOWN_KEYS = _SCALAR_KEYS | _LIST_KEYS
 
 _KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):(.*)$")
+# A host we are willing to authorize: plain name/IP characters, not option-like.
+_HOST_RE = re.compile(r"(?!-)[a-z0-9._:-]+\Z")
 _LIST_ITEM_RE = re.compile(r"^\s+-\s+(.*)$")
 
 
@@ -171,26 +173,25 @@ def parse_scope_text(text: str) -> dict:
 
 def normalize_target(target: str) -> str:
     """Reduce a target (URL, host:port, bare host or IP) to a bare lowercase
-    host. Returns "" if no host can be extracted.
+    host. Returns "" if no host can be extracted. A target with no scheme is
+    parsed as the URL it would be for curl, so userinfo, '?' and '#' end up
+    where the tool will put them and the host we check is the host contacted.
 
     Examples:
         https://TARGET.htb:8443/admin -> target.htb
         10.10.10.5:443                -> 10.10.10.5
         [::1]:8080                    -> ::1
         target.htb/login              -> target.htb
+        target.htb:80@10.0.0.1        -> 10.0.0.1
     """
     t = (target or "").strip()
     if not t:
         return ""
-    if "://" in t:
-        t = urlsplit(t).hostname or ""
-    else:
-        t = t.split("/", 1)[0]                  # drop any path
-        if t.startswith("["):                    # [ipv6]:port
-            t = t[1:].split("]", 1)[0]
-        elif t.count(":") == 1:                  # host:port (not bare IPv6)
-            t = t.split(":", 1)[0]
-    return t.strip().lower().rstrip(".")
+    if "://" not in t:
+        if _as_ip(t) is not None:                # a bare IP (a URL parser would misread IPv6)
+            return t.lower()
+        t = "//" + t
+    return (urlsplit(t).hostname or "").strip().lower().rstrip(".")
 
 
 def _as_network(pattern: str):
@@ -294,8 +295,8 @@ class Scope:
             host = normalize_target(target)
         except ValueError:                        # e.g. a malformed [..] host in a URL
             host = ""
-        if not host:
-            return False, f"could not extract a host from target {target!r}"
+        if not _HOST_RE.match(host):              # empty, odd characters, or option-like
+            return False, f"could not extract a plain host from target {target!r}"
         for pat in self.out_of_scope:
             if matches(pat, host, match_apex=True):
                 return False, f"{host} matches out_of_scope entry {pat!r} (deny overrides allow)"
