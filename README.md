@@ -14,6 +14,10 @@ not raw size. The adapters to measure that on public CTF benchmarks are here;
 kernel: husk 751 SLOC (v0.2.0) · layer: husksec 1,382 SLOC · extra runtime deps: 0
 ```
 
+![The offline demo: one hypothesis tested and confirmed because the flag was reproduced, not because the model said so](assets/demo.png)
+
+<sub>`examples/autoresearch_demo.py`, offline with a scripted model. Selected lines of the real output.</sub>
+
 ## What it is
 
 - **Scope enforcement** — `scope.yaml` declares the targets the network tools
