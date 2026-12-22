@@ -76,3 +76,15 @@ def test_verifier_prefers_flag_then_crash():
     assert v("h", Experiment(text="... flag{known} ...")).kind == "flag"
     assert v("h", Experiment(text="Segmentation fault", exit_code=139)).kind == "crash"
     assert not v("h", Experiment(text="nothing here")).verified
+
+
+def test_untested_hypothesis_stays_pending():
+    store = FindingsStore(clock=_clock())
+    result = autoresearch(
+        "seed", store=store,
+        hypothesizer=lambda s, summ: ["never exercised"],
+        experiment=lambda h: Experiment(text="", ran=False),
+        verify=make_ground_truth_verifier(),
+    )
+    assert result["confirmed"] == [] and len(store.list("pending")) == 1 and store.list("refuted") == []
+    assert any("not tested" in e for e in store.list()[0].evidence)

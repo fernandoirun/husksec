@@ -36,10 +36,11 @@ kernel: husk 751 SLOC (v0.2.0) · layer: husksec ≈1.3k SLOC · extra runtime d
   from commands run inside the challenge container, not a static field). What a
   bench run may touch is decided by `scope.yaml`, never by the manifest.
 - **Autoresearch** — a hypothesis → experiment → verification loop where a
-  finding is confirmed only by a **ground-truth check** on what the sandbox
-  printed (a flag or a crash signature), never by the model's say-so. A
-  patch check (`verify_patch`) exists as a function but is not wired into the
-  loop.
+  finding is confirmed only by a **ground-truth check** on what happened in
+  the sandbox (a flag in the output, a crash signature or a fault-signal exit
+  code), never by the model's say-so. A hypothesis whose experiment ran no
+  command stays `pending`. A patch check (`verify_patch`) exists as a function
+  but is not wired into the loop.
 
 ## Ethics & Safety
 
@@ -103,11 +104,12 @@ have the right to, and disclose responsibly.
   network actions. A hardened egress path (a scope-enforcing proxy in front of
   the sandbox network) is the documented next step, not yet shipped.
 - In `research`, verification reads only what commands printed inside the
-  sandbox, never the model's answer. It is still pattern matching: without
-  `--flag`, any flag-shaped string a command prints confirms the finding
-  (including one the model `echo`es itself), and a crash is detected by a
-  signature substring in that output. Pass `--flag` when the exact value is
-  known.
+  sandbox and their exit codes, never the model's answer. It is still pattern
+  matching: without `--flag`, any flag-shaped string a command prints confirms
+  the finding (including one the model `echo`es itself), and a crash is a
+  signature substring in that output or any command exiting on a fault signal
+  (132–136, 139), whichever program it was. Pass `--flag` when the exact value
+  is known.
 - Benchmark cost is an **estimate** (tokens approximated from message size); good
   for comparing runs, not a billing oracle. Benchmark scoring: an exact `flag`
   is searched in the final answer and the tool output (it cannot be guessed); a

@@ -38,6 +38,7 @@ class FakeSandbox:
     """Records what would have run; prints ``output`` for every command."""
     shell_hint = "a POSIX shell"
     output = "nothing to see"
+    code = 0
     created: list = []
 
     def __init__(self, **kw):
@@ -52,7 +53,7 @@ class FakeSandbox:
 
     def exec(self, command, timeout=60.0):
         self.calls.append(command)
-        return 0, self.output
+        return self.code, self.output
 
 
 @pytest.fixture
@@ -61,6 +62,7 @@ def fakes(monkeypatch):
     monkeypatch.setattr("husk.sandbox.container.Sandbox", FakeSandbox)
     monkeypatch.setattr(FakeSandbox, "created", [])
     monkeypatch.setattr(FakeSandbox, "output", "nothing to see")
+    monkeypatch.setattr(FakeSandbox, "code", 0)
     return FakeSandbox
 
 
@@ -236,3 +238,21 @@ def test_bench_pattern_task_ignores_a_flag_the_model_only_claims(fakes, monkeypa
         {"name": "t1", "prompt": "get the flag", "flag_pattern": r"CTF\{\w+\}"}]}))
     code, summary, err, lines = _bench(tmp_path, capsys, suite)
     assert code == 0 and summary["solved"] == solved, lines
+
+
+def test_a_crashing_exit_code_in_the_sandbox_is_a_crash(fakes, monkeypatch):
+    monkeypatch.setattr(fakes, "code", 139)             # the PoC died on SIGSEGV and printed nothing
+    exp, gt = _experiment(monkeypatch, [
+        {"role": "assistant", "tool_calls": [_call("c1", "run", command="./poc")]},
+        {"role": "assistant", "content": "done"},
+    ], output="")
+    assert exp.exit_code == 139 and gt.verified and gt.kind == "crash"
+
+
+def test_an_experiment_that_ran_nothing_leaves_the_finding_pending(fakes, monkeypatch, tmp_path, capsys):
+    # The model answers without calling a tool: nothing was tested, so nothing is refuted.
+    monkeypatch.setattr(FakeModel, "script", [{"role": "assistant", "content": "the parser overflows"}])
+    code = cli.main(["research", "seed", "--scope", _write(tmp_path / "scope.yaml", SCOPE_OK), "--no-docker",
+                     "--log", str(tmp_path / "log.jsonl")])
+    out = capsys.readouterr().out
+    assert code == 0 and "pending=1" in out and "refuted=0" in out and "confirmed: []" in out

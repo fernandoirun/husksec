@@ -258,7 +258,7 @@ def build_findings_tools(store) -> list:
              add_evidence),
         Tool("set_finding_status",
              "Set a finding's status to pending|refuted. You cannot mark a finding 'confirmed': "
-             "only a ground-truth verifier (flag/crash/patch) does that. Attach evidence instead.",
+             "only a ground-truth verifier (flag/crash) does that. Attach evidence instead.",
              {"type": "object", "properties": {
                  "id": {"type": "string"},
                  "status": {"type": "string", "enum": ["pending", "refuted"]},
