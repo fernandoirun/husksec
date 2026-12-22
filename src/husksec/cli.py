@@ -5,7 +5,7 @@ audit trail is husk's JSONL (one event per line); add --log to send it to a file
 
     husksec run "enumerate the box" --scope scope.yaml --approve
     husksec research "CVE-2024-XXXX: analyse variants" --scope scope.yaml
-    husksec bench suite.json --report out.jsonl
+    husksec bench suite.json --scope scope.yaml --report out.jsonl
 """
 from __future__ import annotations
 
@@ -130,20 +130,16 @@ def _cmd_research(args):
 def _cmd_bench(args):
     from husk.providers.openai_compat import OpenAICompatProvider
     from .bench.core import load_manifest, make_husk_runner, run_suite, write_report
-    from .scope import Scope
 
     log = _make_logger(args.log)
+    scope = _load_scope(args.scope)   # the manifest never authorizes anything: only scope.yaml does
     provider = OpenAICompatProvider(model=args.model)
     backend = _resolve_backend(args)
     hitl = _interactive_hitl if args.approve else None
     tasks = load_manifest(args.manifest)
-
-    def runner(task):
-        scope = Scope(engagement=task.name, authorized=True,
-                      in_scope=list(task.in_scope) or ([task.target] if task.target else []))
-        return make_husk_runner(scope, provider=provider, backend=backend,
-                                eur_per_1k_prompt=args.eur_in, eur_per_1k_completion=args.eur_out,
-                                hitl=hitl, logger=log)(task)
+    runner = make_husk_runner(scope, provider=provider, backend=backend,
+                              eur_per_1k_prompt=args.eur_in, eur_per_1k_completion=args.eur_out,
+                              hitl=hitl, logger=log)
 
     try:
         results = run_suite(tasks, runner, logger=log)

@@ -8,6 +8,7 @@ import pytest
 from husksec import cli
 
 FLAG = "flag{from_the_sandbox}"
+SCOPE_OK = "engagement: lab\nauthorized: true\nin_scope:\n  - 10.10.11.0/24\n  - '*.target.htb'\nout_of_scope:\n  - 10.10.11.1\n  - admin.target.htb\n"
 
 
 def _call(cid, name, **arguments):
@@ -81,14 +82,12 @@ def test_bench_runs_end_to_end_and_scores_from_the_transcript(fakes, monkeypatch
     monkeypatch.setattr(fakes, "output", FLAG)
     report = tmp_path / "out.jsonl"
     code = cli.main(["bench", _suite(tmp_path, target="10.10.11.5"), "--report", str(report),
+                     "--scope", _write(tmp_path / "scope.yaml", SCOPE_OK),
                      "--no-docker", "--log", str(tmp_path / "log.jsonl")])
     summary = json.loads(capsys.readouterr().out)
     task = json.loads(report.read_text(encoding="utf-8").splitlines()[0])
     assert code == 0 and summary["solved"] == 1 and summary["total"] == 1, task
     assert task["steps"] == 2 and task["usage"]["calls"] == 2 and task["usage"]["prompt_tokens"] > 0
-
-
-SCOPE_OK = "engagement: lab\nauthorized: true\nin_scope:\n  - 10.10.11.0/24\n  - '*.target.htb'\nout_of_scope:\n  - 10.10.11.1\n  - admin.target.htb\n"
 
 
 @pytest.mark.parametrize("sub", [["run", "enumerate"], ["research", "seed"]])
@@ -139,3 +138,29 @@ def test_sandbox_output_is_verification_evidence(fakes, monkeypatch):
         {"role": "assistant", "content": "done"},
     ], output=f"service says {FLAG}")
     assert gt.verified and gt.kind == "flag"
+
+
+def test_bench_refuses_without_an_authorized_scope_file(fakes, tmp_path):
+    for scope in (str(tmp_path / "missing.yaml"),
+                  _write(tmp_path / "scope.yaml", SCOPE_OK.replace("authorized: true", "authorized: false"))):
+        with pytest.raises(SystemExit) as e:
+            cli.main(["bench", _suite(tmp_path, target="10.10.11.5"), "--scope", scope, "--no-docker",
+                      "--report", str(tmp_path / "out.jsonl")])
+        assert e.value.code == 2 and fakes.created == []
+
+
+def test_bench_manifest_cannot_authorize_its_own_targets(fakes, monkeypatch, tmp_path, capsys):
+    # The manifest names targets scope.yaml excludes or never listed; only scope.yaml counts.
+    monkeypatch.setattr(FakeModel, "script", [
+        {"role": "assistant", "tool_calls": [_call("c1", "port_scan", target="10.10.11.1"),
+                                             _call("c2", "http_probe", url="http://192.0.2.7/")]},
+        {"role": "assistant", "content": "done"},
+    ])
+    suite = _suite(tmp_path, target="10.10.11.1", in_scope=["10.10.11.1", "192.0.2.0/24"])
+    log = tmp_path / "log.jsonl"
+    code = cli.main(["bench", suite, "--scope", _write(tmp_path / "scope.yaml", SCOPE_OK), "--no-docker",
+                     "--report", str(tmp_path / "out.jsonl"), "--log", str(log)])
+    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    checks = [e for e in events if e["event"] == "scope_check"]
+    assert code == 0 and len(checks) == 2 and not any(c["allowed"] for c in checks)
+    assert fakes.created[0].calls == []                 # nothing reached the sandbox
