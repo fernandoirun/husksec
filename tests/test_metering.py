@@ -19,7 +19,7 @@ def test_accumulates_usage_and_cost():
     m = MeteredProvider(FakeInner(), eur_per_1k_prompt=1.0, eur_per_1k_completion=2.0)
     m.chat([{"role": "user", "content": "x" * 400}], tools=None)   # ~100 prompt tokens
     m.chat([{"role": "user", "content": "y" * 800}])               # ~200 more prompt tokens
-    u = m.usage.as_dict()
+    u = m.estimate.as_dict()
     assert u["calls"] == 2
     assert u["prompt_tokens"] >= 300
     assert u["completion_tokens"] > 0
@@ -35,6 +35,15 @@ def test_context_window_passthrough_and_close():
     assert m.context_window == 64000
     m.close()
     assert inner.closed is True
+
+
+def test_usage_is_the_inner_counter_husk_can_read():
+    # husk does Counter(provider.usage): it must get a mapping (or None), never the estimate object.
+    from collections import Counter
+    inner = FakeInner()
+    assert MeteredProvider(inner).usage is None
+    inner.usage = Counter(prompt_tokens=7)
+    assert Counter(MeteredProvider(inner).usage)["prompt_tokens"] == 7
 
 
 def test_estimate_counts_tool_calls():

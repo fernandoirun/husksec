@@ -1,12 +1,12 @@
 """Token and cost metering, by wrapping any husk-style provider.
 
-husk's provider returns only the assistant message -- it drops the API usage
-block to stay tiny. For the efficiency axis (coverage per euro) we need a cost
-figure, so husksec wraps the provider and ESTIMATES tokens from the messages it
-sends and receives (~4 chars/token, the same heuristic husk uses to decide when
-to compact). Costs are therefore clearly-labelled *estimates* -- good enough to
-compare runs and scaffolds, not a billing oracle. Zero new dependency, core
-untouched. Swap in real usage numbers here later if a provider exposes them.
+For the efficiency axis (coverage per euro) we need a cost figure for any
+provider, including ones that report no usage. So husksec wraps the provider
+and ESTIMATES tokens from the messages it sends and receives (~4 chars/token,
+the same heuristic husk uses to decide when to compact). Costs are therefore
+clearly-labelled *estimates* -- good enough to compare runs and scaffolds, not a
+billing oracle. husk 0.2 does record the usage a provider reports (in
+RunResult.usage); the bench report does not use it yet. Zero new dependency.
 """
 from __future__ import annotations
 
@@ -57,21 +57,26 @@ class MeteredProvider:
         self.inner = inner
         self.eur_per_1k_prompt = eur_per_1k_prompt
         self.eur_per_1k_completion = eur_per_1k_completion
-        self.usage = Usage()
+        self.estimate = Usage()
+
+    @property
+    def usage(self):
+        """The inner provider's own usage counter, if it has one. husk reads
+        ``provider.usage`` as a Counter; the estimate lives in ``estimate``."""
+        return getattr(self.inner, "usage", None)
 
     @property
     def context_window(self) -> int:
         return getattr(self.inner, "context_window", 128000)
 
     def chat(self, messages: list, tools: list | None = None) -> dict:
-        self.usage.prompt_tokens += estimate_message_tokens(messages, tools)
+        est = self.estimate
+        est.prompt_tokens += estimate_message_tokens(messages, tools)
         msg = self.inner.chat(messages, tools=tools)
-        self.usage.completion_tokens += estimate_message_tokens([msg])
-        self.usage.calls += 1
-        self.usage.eur = (
-            self.usage.prompt_tokens / 1000 * self.eur_per_1k_prompt
-            + self.usage.completion_tokens / 1000 * self.eur_per_1k_completion
-        )
+        est.completion_tokens += estimate_message_tokens([msg])
+        est.calls += 1
+        est.eur = (est.prompt_tokens / 1000 * self.eur_per_1k_prompt
+                   + est.completion_tokens / 1000 * self.eur_per_1k_completion)
         return msg
 
     def close(self) -> None:

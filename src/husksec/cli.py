@@ -1,11 +1,12 @@
 """husksec command line: run a scoped agent, drive autoresearch, or run a bench.
 
-Every subcommand loads a scope.yaml first and refuses to act outside it. The
-audit trail is husk's JSONL (one event per line); add --log to send it to a file.
+Every subcommand loads a scope.yaml first and refuses to start if it is missing,
+malformed or not marked authorized. The audit trail is husk's JSONL (one event
+per line); add --log to send it to a file.
 
     husksec run "enumerate the box" --scope scope.yaml --approve
     husksec research "CVE-2024-XXXX: analyse variants" --scope scope.yaml
-    husksec bench suite.json --report out.jsonl
+    husksec bench suite.json --scope scope.yaml --report out.jsonl
 """
 from __future__ import annotations
 
@@ -40,7 +41,9 @@ def _load_scope(path):
         sys.stderr.write(f"husksec: refusing to run -- {e}\n")
         raise SystemExit(2)
     if not scope.authorized:
-        sys.stderr.write("husksec: scope is not marked 'authorized: true'; nothing is in scope.\n")
+        sys.stderr.write(f"husksec: refusing to run -- {path} is not marked 'authorized: true'. "
+                         "Set it only once you hold authorization for every in_scope target.\n")
+        raise SystemExit(2)
     return scope
 
 
@@ -65,8 +68,8 @@ def _resolve_backend(args):
 SYSTEM = (
     "You are a careful autonomous security agent. Accomplish the task by calling tools to act, "
     "observing results, and iterating in small verifiable steps. Record hypotheses and evidence "
-    "as you go, and mark a finding confirmed only when a reproducible check proves it. Stop and "
-    "summarise when done."
+    "as you go; you cannot mark a finding confirmed yourself, so attach the evidence that would "
+    "let a verifier do it. Stop and summarise when done."
 )
 
 
@@ -84,7 +87,7 @@ def _cmd_run(args):
     safety = Safety(max_steps=args.max_steps, wall_clock_s=args.timeout,
                     hitl=_interactive_hitl if args.approve else (lambda p: True))
     try:
-        with Sandbox(backend=backend, network=bool(scope.in_scope)) as sandbox:
+        with Sandbox(backend=backend, network=bool(scope.in_scope), image=args.image) as sandbox:
             store = FindingsStore(args.findings or None)
             tools = build_security_tools(sandbox, scope, log) + build_findings_tools(store)
             system = SYSTEM + scope_system_prompt(scope) + f"\nShell: {sandbox.shell_hint}."
@@ -114,7 +117,7 @@ def _cmd_research(args):
             hypothesizer=make_llm_hypothesizer(provider, args.max_hypotheses),
             experiment=make_husk_experiment(provider, scope, backend=backend,
                                             max_steps=args.max_steps, timeout=args.timeout,
-                                            hitl=hitl, logger=log),
+                                            hitl=hitl, logger=log, image=args.image),
             verify=make_ground_truth_verifier(flag=args.flag, pattern=args.flag_pattern),
             max_hypotheses=args.max_hypotheses, logger=log,
         )
@@ -128,20 +131,29 @@ def _cmd_research(args):
 def _cmd_bench(args):
     from husk.providers.openai_compat import OpenAICompatProvider
     from .bench.core import load_manifest, make_husk_runner, run_suite, write_report
-    from .scope import Scope
 
     log = _make_logger(args.log)
+    scope = _load_scope(args.scope)   # the manifest never authorizes anything: only scope.yaml does
+    try:
+        if args.format == "manifest":
+            tasks, skipped = load_manifest(args.manifest), []
+        else:  # read a benchmark's own metadata; entries that do not parse are listed, never dropped
+            from .bench import caibench, cybench
+            read = cybench.discover if args.format == "cybench" else caibench.load
+            tasks, skipped = read(args.manifest, logger=log)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        tasks, skipped = [], [f"{args.manifest}: {type(e).__name__}: {e}"]
+    for s in skipped:
+        sys.stderr.write(f"husksec: skipped {s}\n")
+    if not tasks:
+        sys.stderr.write(f"husksec: refusing to run -- no tasks loaded from {args.manifest} (--format {args.format})\n")
+        raise SystemExit(2)
     provider = OpenAICompatProvider(model=args.model)
     backend = _resolve_backend(args)
     hitl = _interactive_hitl if args.approve else None
-    tasks = load_manifest(args.manifest)
-
-    def runner(task):
-        scope = Scope(engagement=task.name, authorized=True,
-                      in_scope=list(task.in_scope) or ([task.target] if task.target else []))
-        return make_husk_runner(scope, provider=provider, backend=backend,
-                                eur_per_1k_prompt=args.eur_in, eur_per_1k_completion=args.eur_out,
-                                hitl=hitl, logger=log)(task)
+    runner = make_husk_runner(scope, provider=provider, backend=backend,
+                              eur_per_1k_prompt=args.eur_in, eur_per_1k_completion=args.eur_out,
+                              hitl=hitl, logger=log, image=args.image)
 
     try:
         results = run_suite(tasks, runner, logger=log)
@@ -169,6 +181,8 @@ def main(argv=None) -> int:
         p.add_argument("--max-steps", type=int, default=12)
         p.add_argument("--timeout", type=float, default=300.0)
         p.add_argument("--no-docker", action="store_true", help="force local (unsandboxed) backend")
+        p.add_argument("--image", default="python:3.11-slim",
+                       help="Docker image for the sandbox (the default has neither nmap nor curl)")
 
     pr = sub.add_parser("run", help="run a scoped agent on one task")
     pr.add_argument("task")
@@ -186,7 +200,9 @@ def main(argv=None) -> int:
     pre.set_defaults(func=_cmd_research)
 
     pb = sub.add_parser("bench", help="run a task manifest and report coverage/cost/time")
-    pb.add_argument("manifest")
+    pb.add_argument("manifest", help="task manifest (JSON), a Cybench checkout dir, or CAIBench's ctf_configs.jsonl")
+    pb.add_argument("--format", choices=("manifest", "cybench", "caibench"), default="manifest",
+                    help="what MANIFEST is; the benchmark formats only read task metadata")
     pb.add_argument("--report", default="bench_report.jsonl")
     pb.add_argument("--eur-in", type=float, default=0.0, help="EUR per 1k prompt tokens (for cost estimate)")
     pb.add_argument("--eur-out", type=float, default=0.0, help="EUR per 1k completion tokens")

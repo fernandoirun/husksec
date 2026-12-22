@@ -31,7 +31,11 @@ from .util import truncate
 # \Z (not $): $ also matches just before a trailing newline, which would let a
 # newline be smuggled into the unquoted ports field of the nmap command.
 _PORTS_RE = re.compile(r"[0-9]{1,5}(?:-[0-9]{1,5})?(?:,[0-9]{1,5}(?:-[0-9]{1,5})?)*\Z")
-_IP_RANGE_RE = re.compile(r"[0-9.]+-[0-9.]+\Z")
+_IP_RANGE_RE = re.compile(r"[0-9.]+-[0-9.-]+\Z")
+# http(s)://host[:port][/path?query#frag] and nothing else: no userinfo, no
+# backslash, whitespace or control character anywhere.
+_HTTP_URL_RE = re.compile(
+    r"https?://(?:\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::[0-9]{1,5})?(?:[/?#][^\s\\\x00-\x1f\x7f]*)?\Z", re.I)
 
 
 def single_host(target: str) -> str:
@@ -52,6 +56,18 @@ def single_host(target: str) -> str:
     return host
 
 
+def http_url(url: str) -> str:
+    """Return the one URL string that is both scope-checked and given to curl
+    (http:// is added when there is no scheme), or raise ValueError. The shape
+    is strict so that Python and curl cannot disagree about which host it names."""
+    u = (url or "").strip()
+    if not re.match(r"https?://", u, re.I):
+        u = "http://" + u
+    if not _HTTP_URL_RE.match(u):
+        raise ValueError(f"url {url!r} must be a plain http(s) URL: host[:port][/path], no user@, spaces or backslashes")
+    return u
+
+
 # --- pure command builders ------------------------------------------------- #
 
 def nmap_port_scan_cmd(host: str, ports: str = "1-1000") -> str:
@@ -68,7 +84,12 @@ def nmap_service_scan_cmd(host: str, port: str) -> str:
 
 
 def curl_probe_cmd(url: str) -> str:
-    return f"command -v curl >/dev/null 2>&1 && curl -sS -i --max-time 20 {shlex.quote(url)} || echo 'curl not found in sandbox image'"
+    # curl expands {a,b} and [1-9] itself, turning one scope-checked URL into
+    # requests to hosts nobody checked. http_url() admits no such character in
+    # the host or port; --globoff makes the ones in a path or query literal.
+    # -q (must come first) ignores a .curlrc, which could send the request elsewhere.
+    url = http_url(url)
+    return f"command -v curl >/dev/null 2>&1 && curl -q -sS -i --globoff --max-time 20 {shlex.quote(url)} || echo 'curl not found in sandbox image'"
 
 
 # --- scoped execution wrapper ---------------------------------------------- #
@@ -77,24 +98,33 @@ def _logger(logger):
     return logger or (lambda event, **kw: None)
 
 
-def _scoped_net_tool(name, description, params, *, sandbox, scope, logger, build, target_of, timeout):
+def _scoped_net_tool(name, description, params, *, sandbox, scope, logger, plan, timeout):
+    """``plan(**kwargs) -> (target, command)``: the target that gets scope-checked
+    and the command built from that same string, so the two cannot differ."""
     log = _logger(logger)
 
     def fn(**kwargs) -> str:
-        target = target_of(kwargs)
+        try:
+            target, cmd = plan(**kwargs)
+        except (ValueError, TypeError) as e:
+            return f"error: {e}"
         allowed, reason = scope.check(target)
         log("scope_check", tool=name, target=target, allowed=allowed, reason=reason)
         if not allowed:
             return f"BLOCKED by scope: {reason}"
-        try:
-            cmd = build(**kwargs)
-        except ValueError as e:
-            return f"error: {e}"
         code, out = sandbox.exec(cmd, timeout=timeout)
         log("net_action", tool=name, target=target, command=cmd, exit_code=code)
         return f"$ {cmd}\nexit_code={code}\n{truncate(out)}"
 
     return Tool(name, description, params, fn, risky=True)
+
+
+def _host_plan(build):
+    """Plan for a per-host tool: the single normalised host, and a command built from it."""
+    def plan(target, **kw):
+        host = single_host(target)
+        return host, build(host, **kw)
+    return plan
 
 
 # --- the generic guarded run ----------------------------------------------- #
@@ -154,9 +184,7 @@ def build_security_tools(sandbox, scope: Scope, logger=None, *, timeout: float =
             "required": ["target"],
         },
         sandbox=sandbox, scope=scope, logger=logger,
-        build=lambda target, ports="1-1000": nmap_port_scan_cmd(single_host(target), ports),
-        target_of=lambda kw: kw.get("target", ""),
-        timeout=timeout,
+        plan=_host_plan(nmap_port_scan_cmd), timeout=timeout,
     )
     service_scan = _scoped_net_tool(
         "service_scan",
@@ -170,9 +198,7 @@ def build_security_tools(sandbox, scope: Scope, logger=None, *, timeout: float =
             "required": ["target", "port"],
         },
         sandbox=sandbox, scope=scope, logger=logger,
-        build=lambda target, port: nmap_service_scan_cmd(single_host(target), port),
-        target_of=lambda kw: kw.get("target", ""),
-        timeout=timeout,
+        plan=_host_plan(nmap_service_scan_cmd), timeout=timeout,
     )
     http_probe = _scoped_net_tool(
         "http_probe",
@@ -186,9 +212,7 @@ def build_security_tools(sandbox, scope: Scope, logger=None, *, timeout: float =
             "required": ["url"],
         },
         sandbox=sandbox, scope=scope, logger=logger,
-        build=lambda url: curl_probe_cmd(url),
-        target_of=lambda kw: kw.get("url", ""),
-        timeout=timeout,
+        plan=lambda url: (http_url(url), curl_probe_cmd(url)), timeout=timeout,
     )
     return [make_guarded_run_tool(sandbox, scope, logger), port_scan, service_scan, http_probe]
 
@@ -197,8 +221,8 @@ def build_findings_tools(store) -> list:
     """Tools that let the agent write to the structured findings memory. Not
     risky (recording notes changes nothing on a target). A hypothesis is only
     ever *confirmed* by ground truth (see verify.py), not by the model saying so
-    -- so set_finding_status should be driven by a verifier, and the tool
-    description says as much."""
+    -- so the model's set_finding_status can neither set 'confirmed' nor change
+    a finding that a verifier already confirmed."""
     def record_hypothesis(hypothesis: str) -> str:
         return f"recorded {store.record(hypothesis)}"
 
@@ -211,6 +235,8 @@ def build_findings_tools(store) -> list:
 
     def set_finding_status(id: str, status: str, note: str = "") -> str:
         try:
+            if "confirmed" in (status, store.get(id).status):
+                return "error: only the ground-truth verifier sets or changes 'confirmed'; add evidence instead"
             store.set_status(id, status, note)
             return f"{id} -> {status}"
         except (KeyError, ValueError) as e:
@@ -232,11 +258,11 @@ def build_findings_tools(store) -> list:
               "required": ["id", "evidence"]},
              add_evidence),
         Tool("set_finding_status",
-             "Set a finding's status to pending|confirmed|refuted. Only mark 'confirmed' when a "
-             "reproducible ground-truth check (flag/crash/patch) has passed.",
+             "Set a finding's status to pending|refuted. You cannot mark a finding 'confirmed': "
+             "only a ground-truth verifier (flag/crash) does that. Attach evidence instead.",
              {"type": "object", "properties": {
                  "id": {"type": "string"},
-                 "status": {"type": "string", "enum": ["pending", "confirmed", "refuted"]},
+                 "status": {"type": "string", "enum": ["pending", "refuted"]},
                  "note": {"type": "string"}}, "required": ["id", "status"]},
              set_finding_status),
         Tool("list_findings",

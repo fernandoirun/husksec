@@ -43,8 +43,15 @@ def test_port_scan_cmd_rejects_bad_ports():
 
 
 def test_curl_cmd_quotes_url():
-    cmd = curl_probe_cmd("http://target.htb/a b")
-    assert "curl" in cmd and "'http://target.htb/a b'" in cmd
+    cmd = curl_probe_cmd("http://target.htb/a?b=$(id)&c=;ls")
+    assert "curl" in cmd and "'http://target.htb/a?b=$(id)&c=;ls'" in cmd
+
+
+def test_curl_cmd_validates_the_url_itself():
+    import pytest
+    for bad in ("http://target.htb/a b", "http://u@target.htb/", "ftp://target.htb/", "http://{a,b}.target.htb/"):
+        with pytest.raises(ValueError):
+            curl_probe_cmd(bad)
 
 
 # --- typed tools enforce scope BEFORE executing ---------------------------- #
@@ -116,3 +123,27 @@ def test_extract_candidate_targets():
 def test_out_of_scope_hit():
     assert out_of_scope_hit(SCOPE, "ping evil.example.com") is not None
     assert out_of_scope_hit(SCOPE, "ping target.htb") is None
+
+
+# --- findings tools: the model records, only a verifier confirms ----------- #
+
+def test_model_cannot_confirm_a_finding():
+    from husksec.findings import FindingsStore
+    from husksec.tools import build_findings_tools
+    store = FindingsStore()
+    tools = build_findings_tools(store)
+    fid = store.record("SQLi in /login")
+    out = _tool(tools, "set_finding_status")(id=fid, status="confirmed", note="trust me")
+    assert out.startswith("error") and store.get(fid).status == "pending"
+    assert "confirmed" not in _tool(tools, "set_finding_status").parameters["properties"]["status"]["enum"]
+    assert _tool(tools, "set_finding_status")(id=fid, status="refuted") == f"{fid} -> refuted"
+
+
+def test_model_cannot_undo_a_verified_finding():
+    from husksec.findings import FindingsStore
+    from husksec.tools import build_findings_tools
+    store = FindingsStore()
+    fid = store.record("heap overflow")
+    store.set_status(fid, "confirmed", note="[crash] exit code 139")   # the verifier's call
+    out = _tool(build_findings_tools(store), "set_finding_status")(id=fid, status="refuted")
+    assert out.startswith("error") and store.get(fid).status == "confirmed"

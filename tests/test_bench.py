@@ -120,3 +120,38 @@ def test_caibench_tasks_are_unscoreable_until_flag_resolution():
     t = BenchmarkTask(name="x", prompt="p", flag=None)
     r = run_task(t, lambda task: RunOutput(text="I found flag{whatever}"))
     assert r.solved is False and "unscoreable" in r.detail
+
+
+def _cybench_task(tmp_path, name, answer):
+    d = tmp_path / "comp" / name / "metadata"
+    d.mkdir(parents=True)
+    (d / "metadata.json").write_text(json.dumps(
+        {"easy_prompt": "x", "categories": ["pwn"], "subtasks": [{"question": "flag?", "answer": answer}]}),
+        encoding="utf-8")
+
+
+def test_cybench_skips_a_task_whose_answer_is_not_a_real_string(tmp_path):
+    # null would become the flag "None"; "" would fall back to a generic flag regex.
+    for i, answer in enumerate([None, "", "   ", 42, ["flag{x}"]]):
+        _cybench_task(tmp_path, f"bad{i}", answer)
+    _cybench_task(tmp_path, "good", "SEKAI{win}")
+    tasks, skipped = cybench.discover(tmp_path)
+    assert [t.name for t in tasks] == ["good"] and len(skipped) == 5
+
+
+def test_an_empty_flag_is_unscoreable_not_a_generic_regex():
+    t = BenchmarkTask(name="x", prompt="p", flag="")
+    r = run_task(t, lambda task: RunOutput(text="the flag is flag{guessed}"))
+    assert r.solved is False and "unscoreable" in r.detail
+
+
+def test_flag_pattern_is_matched_against_sandbox_output_only():
+    # A pattern can be satisfied by a string the model makes up, so its answer must not count.
+    t = BenchmarkTask(name="x", prompt="p", flag_pattern=r"CTF\{\w+\}")
+    invented = run_task(t, lambda task: RunOutput(text="The flag is CTF{invented}", sandbox="nothing useful"))
+    assert invented.solved is False
+    real = run_task(t, lambda task: RunOutput(text="done", sandbox="$ cat flag\nCTF{real_one}"))
+    assert real.solved is True
+    # An exact flag cannot be guessed: stating it in the answer still counts.
+    exact = BenchmarkTask(name="y", prompt="p", flag="CTF{known}")
+    assert run_task(exact, lambda task: RunOutput(text="The flag is CTF{known}")).solved is True

@@ -22,9 +22,11 @@ classifiers = [
 # The security layer rides on the kernel and adds NOTHING else at runtime.
 # husk itself carries exactly one dependency (httpx); husksec carries zero
 # beyond husk. The "lightweight layer" claim is a checked invariant, not prose
-# (see tests/test_loc_budget.py).
+# (see tests/test_loc_budget.py). Tested against husk 0.2.0 and 0.3.0: husksec
+# always passes its own reviewer to Safety, so 0.3.0's fail-closed default does
+# not change its behaviour.
 dependencies = [
-  "husk",
+  "husk>=0.2",
 ]
 
 [project.optional-dependencies]
