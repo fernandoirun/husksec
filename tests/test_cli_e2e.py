@@ -200,3 +200,13 @@ def test_bench_reads_caibench_but_cannot_score_it(fakes, monkeypatch, tmp_path, 
     code, summary, err, lines = _bench(tmp_path, capsys, cfg, "--format", "caibench")
     assert code == 0 and summary["total"] == 1 and summary["solved"] == 0
     assert "unscoreable" in lines[0]["detail"]
+
+
+@pytest.mark.parametrize("sub", [["run", "enumerate"], ["research", "seed"], ["bench", "SUITE"]])
+def test_image_option_reaches_the_sandbox(fakes, monkeypatch, tmp_path, sub):
+    # The default image ships neither nmap nor curl, so the CLI must be able to pick another.
+    monkeypatch.setattr(FakeModel, "script", [{"role": "assistant", "content": "one hypothesis"}])
+    sub = [_suite(tmp_path) if a == "SUITE" else a for a in sub]
+    cli.main([*sub, "--scope", _write(tmp_path / "scope.yaml", SCOPE_OK), "--no-docker", "--image", "recon:1",
+              "--log", str(tmp_path / "log.jsonl"), *(["--report", str(tmp_path / "o.jsonl")] if sub[0] == "bench" else [])])
+    assert fakes.created and all(sb.kw["image"] == "recon:1" for sb in fakes.created)

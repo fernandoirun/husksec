@@ -86,7 +86,7 @@ def _cmd_run(args):
     safety = Safety(max_steps=args.max_steps, wall_clock_s=args.timeout,
                     hitl=_interactive_hitl if args.approve else (lambda p: True))
     try:
-        with Sandbox(backend=backend, network=bool(scope.in_scope)) as sandbox:
+        with Sandbox(backend=backend, network=bool(scope.in_scope), image=args.image) as sandbox:
             store = FindingsStore(args.findings or None)
             tools = build_security_tools(sandbox, scope, log) + build_findings_tools(store)
             system = SYSTEM + scope_system_prompt(scope) + f"\nShell: {sandbox.shell_hint}."
@@ -116,7 +116,7 @@ def _cmd_research(args):
             hypothesizer=make_llm_hypothesizer(provider, args.max_hypotheses),
             experiment=make_husk_experiment(provider, scope, backend=backend,
                                             max_steps=args.max_steps, timeout=args.timeout,
-                                            hitl=hitl, logger=log),
+                                            hitl=hitl, logger=log, image=args.image),
             verify=make_ground_truth_verifier(flag=args.flag, pattern=args.flag_pattern),
             max_hypotheses=args.max_hypotheses, logger=log,
         )
@@ -146,7 +146,7 @@ def _cmd_bench(args):
             sys.stderr.write(f"husksec: skipped {s}\n")
     runner = make_husk_runner(scope, provider=provider, backend=backend,
                               eur_per_1k_prompt=args.eur_in, eur_per_1k_completion=args.eur_out,
-                              hitl=hitl, logger=log)
+                              hitl=hitl, logger=log, image=args.image)
 
     try:
         results = run_suite(tasks, runner, logger=log)
@@ -174,6 +174,8 @@ def main(argv=None) -> int:
         p.add_argument("--max-steps", type=int, default=12)
         p.add_argument("--timeout", type=float, default=300.0)
         p.add_argument("--no-docker", action="store_true", help="force local (unsandboxed) backend")
+        p.add_argument("--image", default="python:3.11-slim",
+                       help="Docker image for the sandbox (the default has neither nmap nor curl)")
 
     pr = sub.add_parser("run", help="run a scoped agent on one task")
     pr.add_argument("task")

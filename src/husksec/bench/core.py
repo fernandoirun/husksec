@@ -154,7 +154,7 @@ def write_report(results: list[TaskResult], path) -> dict:
 
 
 def make_husk_runner(scope, *, provider, backend="auto", eur_per_1k_prompt=0.0,
-                     eur_per_1k_completion=0.0, hitl=None, logger=None):
+                     eur_per_1k_completion=0.0, hitl=None, logger=None, image="python:3.11-slim"):
     """Build a runner(task) -> RunOutput that solves a task with a scoped husk
     agent. Imports husk lazily so the rest of this module stays kernel-free.
 
@@ -186,7 +186,7 @@ def make_husk_runner(scope, *, provider, backend="auto", eur_per_1k_prompt=0.0,
 
         metered = MeteredProvider(provider, eur_per_1k_prompt=eur_per_1k_prompt,
                                   eur_per_1k_completion=eur_per_1k_completion)
-        with Sandbox(backend=backend, network=bool(scope.in_scope)) as sandbox:
+        with Sandbox(backend=backend, network=bool(scope.in_scope), image=image) as sandbox:
             tools = build_security_tools(sandbox, scope, capture)
             agent = Agent(
                 metered, tools,
