@@ -287,7 +287,10 @@ class Scope:
         fed back to the model as an observation when a call is refused."""
         if not self.authorized:
             return False, "scope is not marked 'authorized: true' (fail-closed: nothing is in scope)"
-        host = normalize_target(target)
+        try:
+            host = normalize_target(target)
+        except ValueError:                        # e.g. a malformed [..] host in a URL
+            host = ""
         if not host:
             return False, f"could not extract a host from target {target!r}"
         for pat in self.out_of_scope:
