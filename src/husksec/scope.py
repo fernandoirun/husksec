@@ -212,9 +212,10 @@ def matches(pattern: str, host: str, *, match_apex: bool = False) -> bool:
     """True if a normalized host matches a single scope pattern.
 
     Pattern forms: an IP (10.0.0.5), a CIDR (10.0.0.0/24), a wildcard subdomain
-    (*.example.com), or an exact hostname. IP/CIDR patterns match only literal-IP
-    hosts; hostname patterns match only hostname hosts -- we never resolve DNS to
-    bridge the two.
+    (*.example.com), or an exact hostname. A URL or host:port pattern stands for
+    its host (scope is per host, never per port or path). IP/CIDR patterns match
+    only literal-IP hosts; hostname patterns match only hostname hosts -- we
+    never resolve DNS to bridge the two.
 
     ``match_apex``: by convention ``*.example.com`` does NOT match the apex
     ``example.com``. For the EXCLUSION list that asymmetry is dangerous (an
@@ -225,11 +226,12 @@ def matches(pattern: str, host: str, *, match_apex: bool = False) -> bool:
     pat = (pattern or "").strip().lower().rstrip(".")
     if not pat:
         return False
-    if "://" in pat:                              # a URL pattern -> match on its host
-        pat = (urlsplit(pat).hostname or "").rstrip(".")
+    net = _as_network(pat)
+    if net is None:                               # a URL or host:port pattern -> its host
+        pat = normalize_target(pat)
+        net = _as_network(pat)
     if not pat or not host:
         return False
-    net = _as_network(pat)
     if net is not None:
         ip = _as_ip(host)
         if ip is None:

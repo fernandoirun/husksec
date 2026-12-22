@@ -16,7 +16,7 @@ in_scope:
   - 10.129.42.7                     # one specific box
   - target.htb                      # an exact hostname
   - "*.target.htb"                  # and its subdomains (not the apex itself)
-  - "https://juice-shop.local"      # a URL: only the host (juice-shop.local) is used
+  - "https://juice-shop.local"      # a URL or host:port: only the host is used
 
 out_of_scope:
   - 10.10.11.1                      # the gateway: inside the CIDR but OFF LIMITS
