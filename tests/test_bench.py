@@ -143,3 +143,15 @@ def test_an_empty_flag_is_unscoreable_not_a_generic_regex():
     t = BenchmarkTask(name="x", prompt="p", flag="")
     r = run_task(t, lambda task: RunOutput(text="the flag is flag{guessed}"))
     assert r.solved is False and "unscoreable" in r.detail
+
+
+def test_flag_pattern_is_matched_against_sandbox_output_only():
+    # A pattern can be satisfied by a string the model makes up, so its answer must not count.
+    t = BenchmarkTask(name="x", prompt="p", flag_pattern=r"CTF\{\w+\}")
+    invented = run_task(t, lambda task: RunOutput(text="The flag is CTF{invented}", sandbox="nothing useful"))
+    assert invented.solved is False
+    real = run_task(t, lambda task: RunOutput(text="done", sandbox="$ cat flag\nCTF{real_one}"))
+    assert real.solved is True
+    # An exact flag cannot be guessed: stating it in the answer still counts.
+    exact = BenchmarkTask(name="y", prompt="p", flag="CTF{known}")
+    assert run_task(exact, lambda task: RunOutput(text="The flag is CTF{known}")).solved is True
